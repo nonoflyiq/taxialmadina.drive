@@ -634,5 +634,93 @@ document.addEventListener('touchmove',function(e){
 },{passive:false});
 })();
 </script>
+<style>
+#mic{display:block;width:100%;margin:0 0 12px;padding:16px;border:0;border-radius:16px;background:var(--acc);color:var(--accink);font:inherit;font-weight:700;font-size:18px}
+.th{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.th button,.th input{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);padding:0}
+</style>
+<script>
+(function(){
+var W={'واحد':1,'وحده':1,'وحد':1,'اثنين':2,'ثنين':2,'ثلاثه':3,'تلاثه':3,'ثلاث':3,'اربعه':4,'اربع':4,'خمسه':5,'خمس':5,'سته':6,'ست':6,'سبعه':7,'سبع':7,'ثمانيه':8,'ثمنيه':8,'تسعه':9,'تسع':9,'عشره':10,'عشر':10,'احدعش':11,'دعش':11,'اثنعش':12,'ثنعش':12,'ثلطعش':13,'تلطعش':13,'اربعطعش':14,'خمسطعش':15,'سطعش':16,'ستطعش':16,'سبعطعش':17,'ثمنطعش':18,'تسعطعش':19,'عشرين':20,'ثلاثين':30,'تلاثين':30,'اربعين':40,'خمسين':50,'ستين':60,'سبعين':70,'ثمانين':80,'تسعين':90,'ميه':100,'مئه':100,'ميتين':200,'مئتين':200};
+function digits(t){
+  var w=nk(t.replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c)}).replace(/[,،٬.]/g,'')).split(/\s+/),out=[],acc=null;
+  function flush(){if(acc!==null)out.push(String(acc));acc=null}
+  w.forEach(function(x){
+    var y=W[x]!=null?x:((x[0]=='و'||x[0]=='ب')&&W[x.slice(1)]!=null?x.slice(1):null);
+    if(y){if(x[0]=='ب')flush();if(acc!==null&&y==x&&!(acc>=100&&W[y]<100))flush();acc=(acc||0)+W[y]}
+    else if(/^(الف|الاف|تالاف)$/.test(x)){out.push(String((acc||(/^\d+$/.test(out[out.length-1])?+out.pop():1))*1000));acc=null}
+    else{flush();out.push(x)}
+  });flush();return out.join(' ');
+}
+function bare(t){return nk(t).split(' ').map(function(x){return x.replace(/^(لل|بال|وال|عال|ال)/,'')}).join(' ')}
+function parse(said){
+  var t=' '+digits(said)+' ',r={block:'',house:'',place:'',fare:0};
+  t=t.replace(/ (?:ال)?بلوك (\d+)/,function(m,v){r.block=v;return ' '});
+  t=t.replace(/ (?:ال)?دار (\d+)/,function(m,v){r.house=v;return ' '});
+  r.debt=/ (دين|بالدين) /.test(t);r.guest=/ ضيف /.test(t);r.rt=/ (مرجع|رجعه|ذهاب واياب) /.test(t);
+  var names=Object.keys(PRICES).concat(S.trips.filter(function(x){return !x.del}).map(function(x){return x.p1||x.place})),b=' '+bare(t.trim())+' ',best=0;
+  names.forEach(function(x){var k=bare(x);if(k.length>best&&b.indexOf(' '+k+' ')>=0){best=k.length;r.place=x}});
+  var m=t.match(/ (?:ب)?(\d{4,6}) /);
+  r.fare=m?+m[1]:(r.place?+lastPrice(r.place)||0:0);
+  return r;
+}
+window.parseSaid=parse;
+function confirmTrip(said,r){
+  var who=r.guest?'ضيف':'بلوك '+(r.block||'؟')+' / دار '+(r.house||'؟'),ok=r.place&&r.fare&&(r.guest||(r.block&&r.house));
+  ovShow('<h1 style="font-size:20px;margin:0 0 8px">'+(ok?'هل تسجيل الكروة صحيح؟':'ما فهمت كلشي، عيد')+'</h1><div style="color:var(--mute)">سمعت: '+esc(said)+'</div><p style="line-height:2">المكان: <b>'+esc(r.place||'؟')+'</b><br>السعر: <b>'+n(r.fare*(r.rt?2:1))+'</b>'+(r.rt?' (مرجع)':'')+'<br>الزبون: <b>'+esc(who)+'</b><br>الدفع: <b>'+(r.debt?'دين':'نقدي')+'</b></p>'+(ok?'<button id="vy" class="btn">نعم، سجّل</button>':'')+'<button id="va" class="btn alt">عيد التسجيل</button><button class="btn alt" onclick="edClose()">إلغاء</button>');
+  document.getElementById('va').onclick=listen;
+  if(ok)document.getElementById('vy').onclick=function(){
+    edClose();render();
+    if(!!kind!=r.guest)setKind(r.guest?'guest':'');
+    if(!r.guest){var b=document.getElementById('b');b.value=r.block;bch('b','h');var h=document.getElementById('h');h.value=r.house;if(b.value!=r.block||h.value!=r.house){alertBox('رقم البلوك أو الدار مو موجود');return}}
+    document.getElementById('p').value=r.place;document.getElementById('f').value=r.fare;
+    if(rt!=r.rt)toggleRT();setDebt(r.debt);addTrip();
+  };
+}
+function alertBox(m){ovShow('<p>'+m+'</p><button class="btn" onclick="edClose()">تم</button>')}
+function listen(){
+  var R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R)return alertBox('هذا المتصفح ما يدعم التسجيل بالصوت. افتح بـ Chrome.');
+  var x=new R(),got=false;x.lang='ar-IQ';
+  x.onresult=function(e){got=true;var s=e.results[0][0].transcript;confirmTrip(s,parse(s))};
+  x.onerror=function(e){got=true;alertBox(e.error=='not-allowed'?'اسمح للتطبيق باستخدام المايك':e.error=='network'?'التسجيل بالصوت يحتاج إنترنت':'ما سمعت، عيد')};
+  x.onend=function(){if(!got)alertBox('ما سمعت، عيد')};
+  ovShow('<h1 style="font-size:20px">🎤 احچي هسه…</h1><p style="color:var(--mute)">مثلاً: المطار بلوك 5 دار 12 دين</p>');
+  try{x.start()}catch(e){alertBox('ما گدرت أشغل المايك')}
+}
+function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function set(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function theme(c){
+  var s=document.documentElement.style;if(!c)return;
+  var v=parseInt(c.slice(1),16),l=(v>>16)*.299+(v>>8&255)*.587+(v&255)*.114;
+  s.setProperty('--acc',c);s.setProperty('--accink',l>140?'#1d2029':'#fff');
+}
+function digest(){
+  var g={},tot=0,week=0,d=new Date();d.setDate(d.getDate()-7);var from=d.getTime();
+  S.trips.filter(function(t){return !t.del&&owing(t)}).sort(function(a,b){return (b.date+b.time).localeCompare(a.date+a.time)}).forEach(function(t){
+    var k=who(t);g[k]=(g[k]||0)+t.fare;tot+=t.fare;if(new Date(t.date+'T23:59').getTime()>from)week+=t.fare});
+  var lines=Object.keys(g).map(function(k){return k.replace(/&amp;/g,'&')+': '+n(g[k])});
+  var text='ديون لحد '+today()+'\n'+lines.join('\n')+'\nالمجموع: '+n(tot);
+  ovShow('<h1 style="font-size:20px;margin:0 0 8px">🔔 جرد الديون</h1>'+(lines.length?lines.map(function(x){return '<div style="padding:6px 0;border-bottom:1px solid var(--line)">'+x+'</div>'}).join('')+'<p>ديون هذا الأسبوع: <b>'+n(week)+'</b><br>المجموع المطلوب: <b>'+n(tot)+'</b></p><a class="btn" style="display:block;text-align:center;text-decoration:none" target="_blank" href="https://wa.me/?text='+encodeURIComponent(text)+'">دز بالواتساب</a>':'<p>ماكو ديون 👌</p>')+'<button class="btn alt" onclick="edClose()">تم</button>');
+}
+var old=render;
+render=function(){
+  old.apply(this,arguments);
+  var p=document.getElementById('p');
+  if(tab=='trip'&&p&&!document.getElementById('mic')){var b=document.createElement('button');b.id='mic';b.textContent='🎤 سجّل بالصوت';b.onclick=listen;var c=p.closest('.card')||p.parentNode;c.parentNode.insertBefore(b,c)}
+  var x=document.getElementById('ex');if(x)x.remove();
+  if(document.querySelector('.cmp')){
+    var last=document.querySelector('.cmp').closest('.card'),e=document.createElement('div');e.id='ex';e.className='card';
+    e.innerHTML='<button class="btn" id="dg">جرد الديون</button><label>لون التطبيق</label><div class="th">'+['#f5b400','#1f6feb','#12805c','#c0392b','#7c3aed','#d6336c'].map(function(c){return '<button data-c="'+c+'" style="background:'+c+'"></button>'}).join('')+'<input type="color" id="tc" value="'+(get('acc')||'#f5b400')+'"></div>';
+    last.parentNode.insertBefore(e,last.nextSibling);
+    e.querySelector('#dg').onclick=digest;
+    e.querySelectorAll('[data-c]').forEach(function(b){b.onclick=function(){set('acc',b.dataset.c);theme(b.dataset.c)}});
+    e.querySelector('#tc').oninput=function(){set('acc',this.value);theme(this.value)};
+  }
+};
+theme(get('acc'));render();
+var th=new Date();th.setDate(th.getDate()-(th.getDay()+3)%7);var key=th.toDateString();
+if(get('wk')!=key&&S.trips.some(function(t){return !t.del&&owing(t)})){set('wk',key);digest()}
+})();
+</script>
 </body>
 </html>
