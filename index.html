@@ -691,19 +691,83 @@ function confirmExp(said){
   document.getElementById('va').onclick=listen;
 }
 function alertBox(m){ovShow('<p>'+m+'</p><button class="btn" onclick="edClose()">تم</button>')}
+var sid=0,rec=null;
+function stop(){sid++;try{rec&&rec.abort()}catch(e){}rec=null;try{speechSynthesis.cancel()}catch(e){}}
+function speak(text,then){
+  var me=sid,done=false,timer;
+  function next(){if(done||me!=sid)return;done=true;clearTimeout(timer);if(then)then()}
+  var h=document.getElementById('hl');if(h)h.textContent=text;
+  if(get('tts')=='0'||!window.speechSynthesis){timer=setTimeout(next,300);return}
+  var u=new SpeechSynthesisUtterance(text);u.lang='ar-SA';u.onend=u.onerror=next;
+  try{speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}
+  timer=setTimeout(next,2500+text.length*110);
+}
+function hear(cb){
+  var me=sid,R=window.SpeechRecognition||window.webkitSpeechRecognition,said='',dead=false;
+  rec=new R();rec.lang='ar-IQ';
+  rec.onresult=function(e){said=Array.prototype.map.call(e.results,function(q){return q[0].transcript}).join(' ')};
+  rec.onerror=function(e){if(me!=sid)return;if(e.error=='not-allowed'||e.error=='network'){dead=true;stop();alertBox(e.error=='network'?'التسجيل بالصوت يحتاج إنترنت':'اسمح للتطبيق باستخدام المايك')}};
+  rec.onend=function(){if(!dead&&me==sid)cb(said)};
+  try{rec.start()}catch(e){alertBox('ما گدرت أشغل المايك')}
+}
+function sheet(){ovShow('<div style="text-align:center"><div class="rec">🎤</div><p id="hl" style="font-size:18px"></p></div><button class="btn alt" onclick="edClose()">إلغاء</button>')}
 function listen(){
-  var R=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!R)return alertBox('هذا المتصفح ما يدعم التسجيل بالصوت. افتح بـ Chrome.');
-  var x=new R(),got=false;x.lang='ar-IQ';
-  x.interimResults=true;var said='';
-  x.onresult=function(e){said=Array.prototype.map.call(e.results,function(q){return q[0].transcript}).join(' ');var h=document.getElementById('hl');if(h)h.textContent=said};
-  x.onerror=function(e){got=true;alertBox(e.error=='not-allowed'?'اسمح للتطبيق باستخدام المايك':e.error=='network'?'التسجيل بالصوت يحتاج إنترنت':'ما سمعت، عيد')};
-  var cancel=false;
-  x.onend=function(){if(cancel||got)return;if(said)(tab=='exp'?confirmExp(said):confirmTrip(said,parse(said)));else alertBox('ما سمعت، عيد')};
-  ovShow('<div style="text-align:center"><div class="rec">🎤</div><h1 style="font-size:20px">جاي أسمعك…</h1><p id="hl" style="color:var(--mute)">'+(tab=='exp'?'مثلاً: بنزين عشرة آلاف شهري':'مثلاً: المطار بلوك 5 دار 12 دين')+'</p></div><button id="rs" class="btn">خلصت</button><button id="rc" class="btn alt">إلغاء</button>');
-  document.getElementById('rs').onclick=function(){x.stop()};
-  document.getElementById('rc').onclick=function(){cancel=true;x.abort();edClose()};
-  try{x.start()}catch(e){alertBox('ما گدرت أشغل المايك')}
+  if(!(window.SpeechRecognition||window.webkitSpeechRecognition))return alertBox('هذا المتصفح ما يدعم التسجيل بالصوت. افتح بـ Chrome.');
+  stop();
+  var isExp=tab=='exp',d={block:'',house:'',place:'',fare:0,debt:false,guest:false,rt:false},all='',asked='',miss=0,tries=0;
+  function merge(s){
+    var r=parse(s),t=' '+digits(s)+' ',num=(t.match(/ (\d+) /)||[])[1],got=false,m=t.match(/ (?:ب)?(\d{4,6}) /),k=t.match(/ (?:ال)?كروه (\d{1,3}) /);
+    ['block','house','place'].forEach(function(f){if(r[f]){d[f]=r[f];got=true}});
+    if(r.place&&!m&&!k)d.fare=r.fare;
+    if(m){d.fare=+m[1];got=true}else if(k){d.fare=k[1]*1000;got=true}
+    if(r.debt){d.debt=true;got=true}if(/ نقدي | كاش /.test(t)){d.debt=false;got=true}
+    if(r.guest){d.guest=true;got=true}if(r.rt){d.rt=true;got=true}
+    if(!got&&num&&(asked=='block'||asked=='house')){d[asked]=num;got=true}
+    if(!got&&num&&asked=='fare'){d.fare=num<1000?num*1000:+num;got=true}
+    if(!got&&asked=='place'&&s&&++miss>1){d.place=s.trim();d.fare=d.fare||+lastPrice(d.place)||0;got=true}
+    return got;
+  }
+  function missing(){
+    if(isExp){var t=' '+digits(all)+' ';return !/بنزين|غاز|دهن|غسل|بنجر|بنچر|غير/.test(t)?'type':!/\d{3,7}/.test(t)?'amount':''}
+    return !d.place?'place':!d.fare?'fare':d.guest?'':!d.block?'block':!d.house?'house':'';
+  }
+  var Q={place:'ما سمعت المكان. وين الكروة؟',fare:'شكد الكروة؟',block:'ما سمعت البلوك. شنو رقم البلوك؟',house:'شنو رقم الدار؟',type:'شنو نوع الصرف؟',amount:'شكد المبلغ؟'};
+  function ask(q){asked=q;sheet();speak(Q[q],function(){hear(answer)})}
+  function answer(s){
+    if(!s){if(++tries>2)return speak('ما سمعتك. دوس المايك وعيد');return speak('ما سمعتك. '+(Q[asked]||'احچي'),function(){hear(answer)})}
+    tries=0;
+    if(/ (الغاء|الغي|بطل) /.test(' '+nk(s)+' ')){stop();edClose();return}
+    if(isExp)all+=' '+s;else{all+=(all?'، ':'')+s;merge(s)}
+    var q=missing();q?ask(q):confirm();
+  }
+  function summary(){
+    if(isExp){var v=document.querySelectorAll('#ov p b');return 'صرف '+v[0].textContent+'، '+v[1].textContent.replace('د.ع','دينار')+'، من الحساب '+v[2].textContent}
+    return d.place+'، الكروة '+d.fare*(d.rt?2:1)+' دينار، '+(d.guest?'ضيف':'بلوك '+d.block+'، دار '+d.house)+'، '+(d.debt?'دين':'نقدي');
+  }
+  function confirm(){
+    asked='';isExp?confirmExp(all):confirmTrip(all,d);
+    speak(summary()+'. أسجلهن؟',function(){hear(decide)});
+  }
+  function decide(s){
+    var t=' '+nk(s)+' ';
+    function press(id){var b=document.getElementById(id);if(b)b.click()}
+    if(!s){if(++tries>2)return;return speak('أسجلهن؟ گول سجل أو لا',function(){hear(decide)})}
+    tries=0;
+    if(/ (الغاء|الغي|بطل) /.test(t)){stop();edClose();return}
+    if(/ (عيد|عيدهن|اعد|كرر) /.test(t))return confirm();
+    if(/ (لا|مو|غلط) /.test(t)||/تعديل/.test(t)){
+      if(isExp){all='';return ask('type')}
+      if(merge(s))return confirm();
+      sheet();return speak('شنو تريد تغير؟',function(){hear(answer)});
+    }
+    if(/ (نعم|صحيح|سجل|سجلها|سجلهن|اي|ايه|بلي|تمام) /.test(t)){
+      var btn=document.getElementById('vy');if(!btn)return;var c=S.trips.length+S.exps.length;btn.click();
+      if(S.trips.length+S.exps.length>c)speak('انسجلت');return;
+    }
+    if(!isExp&&merge(s))return confirm();
+    speak('ما فهمت. گول سجل أو لا',function(){hear(decide)});
+  }
+  sheet();speak(isExp?'گول الصرف':'گول الكروة',function(){hear(answer)});
 }
 function get(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function set(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -729,9 +793,9 @@ render=function(){
   var x=document.getElementById('ex');if(x)x.remove();
   if(document.querySelector('.cmp')){
     var last=document.querySelector('.cmp').closest('.card'),e=document.createElement('div');e.id='ex';e.className='card';
-    e.innerHTML='<button class="btn" id="dg">جرد الديون</button><h2>⚙️ الإعدادات</h2><label>الوضع</label><div class="seg">'+[['light','نهاري'],['dark','ليلي'],['','تلقائي']].map(function(q){return '<button data-m="'+q[0]+'" class="'+((get('mode')||'')==q[0]?'on':'')+'">'+q[1]+'</button>'}).join('')+'</div><button class="btn alt" id="tg">شوف التعليمات</button><div style="text-align:center;color:var(--mute);font-size:13px">نسخة 12</div><label>لون التطبيق</label><div class="th">'+['#f5b400','#1f6feb','#12805c','#c0392b','#7c3aed','#d6336c'].map(function(c){return '<button data-c="'+c+'" style="background:'+c+'"></button>'}).join('')+'<input type="color" id="tc" value="'+(get('acc')||'#f5b400')+'"></div>';
+    e.innerHTML='<button class="btn" id="dg">جرد الديون</button><h2>⚙️ الإعدادات</h2><label>الوضع</label><div class="seg">'+[['light','نهاري'],['dark','ليلي'],['','تلقائي']].map(function(q){return '<button data-m="'+q[0]+'" class="'+((get('mode')||'')==q[0]?'on':'')+'">'+q[1]+'</button>'}).join('')+'</div><button class="btn alt" id="tg">شوف التعليمات</button><div style="text-align:center;color:var(--mute);font-size:13px">نسخة 13</div><label>الرد الصوتي</label><button class="btn alt" id="tt">'+(get('tts')=='0'?'مطفي':'شغال')+'</button><label>لون التطبيق</label><div class="th">'+['#f5b400','#1f6feb','#12805c','#c0392b','#7c3aed','#d6336c'].map(function(c){return '<button data-c="'+c+'" style="background:'+c+'"></button>'}).join('')+'<input type="color" id="tc" value="'+(get('acc')||'#f5b400')+'"></div>';
     last.parentNode.insertBefore(e,last.nextSibling);
-    e.querySelector('#dg').onclick=digest;e.querySelector('#tg').onclick=function(){window.tutorial()};
+    e.querySelector('#dg').onclick=digest;e.querySelector('#tt').onclick=function(){set('tts',get('tts')=='0'?'1':'0');this.textContent=get('tts')=='0'?'مطفي':'شغال'};e.querySelector('#tg').onclick=function(){window.tutorial()};
     e.querySelectorAll('[data-m]').forEach(function(b){b.onclick=function(){set('mode',b.dataset.m);mode(b.dataset.m);e.querySelectorAll('[data-m]').forEach(function(o){o.classList.toggle('on',o==b)})}});
     e.querySelectorAll('[data-c]').forEach(function(b){b.onclick=function(){set('acc',b.dataset.c);theme(b.dataset.c)}});
     e.querySelector('#tc').oninput=function(){set('acc',this.value);theme(this.value)};
@@ -740,6 +804,7 @@ render=function(){
 var mb=document.createElement('button');mb.id='mic';mb.textContent='🎤';mb.setAttribute('aria-label','سجّل بالصوت');mb.onclick=listen;document.body.appendChild(mb);
 var nv=document.getElementById('nav');if(nv)mb.style.bottom=(nv.offsetHeight+14)+'px';
 mode(get('mode')||'');theme(get('acc'));render();
+document.getElementById('ov').addEventListener('click',function(e){if(e.target.closest('button'))stop()},true);
 var th=new Date();th.setDate(th.getDate()-(th.getDay()+3)%7);var key=th.toDateString();
 if(get('wk')!=key&&S.trips.some(function(t){return !t.del&&owing(t)})){set('wk',key);digest()}
 })();
