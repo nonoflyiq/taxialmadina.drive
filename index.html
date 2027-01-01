@@ -709,6 +709,8 @@ function hear(cb){
 }
 function sheet(){ovShow('<div style="text-align:center"><div class="rec">🎤</div><p id="hl" style="font-size:18px"></p></div><button class="btn alt" onclick="edClose()">إلغاء</button>')}
 function listen(){
+  if(window.openAI)return window.openAI();
+  return alertBox('المساعد ما تحمل، حدّث الصفحة');
   if(!(window.SpeechRecognition||window.webkitSpeechRecognition))return alertBox('هذا المتصفح ما يدعم التسجيل بالصوت. افتح بـ Chrome.');
   stop();
   var isExp=tab=='exp',d={block:'',house:'',place:'',fare:0,debt:false,guest:false,rt:false},all='',asked='',miss=0,tries=0;
@@ -930,8 +932,9 @@ async function ask(turn){
 }
 var playing=null,turnId=0;
 function hush(){turnId++;if(playing){playing.onended=null;try{playing.stop()}catch(e){}playing=null}}
+function session(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
 async function speak(text,then){
-  if(get('tts')=='0')return then();
+  if(get('tts')=='0'){say('🔇 صوت المساعد مطفي، شغله من الإعدادات');return then()}
   hush();var me=turnId;
   try{
     var r=await fetch('/api/tts',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:JSON.stringify({text:text})});
@@ -941,6 +944,9 @@ async function speak(text,then){
     if(bin.slice(0,4)=='RIFF')buf=await ac.decodeAudioData(u.buffer);
     else{var v=new DataView(u.buffer),len=u.length>>1;buf=ac.createBuffer(1,len,24000);var d=buf.getChannelData(0);for(var k=0;k<len;k++)d[k]=v.getInt16(k*2,true)/32768}
     if(me!=turnId)return;
+    session('playback');await Promise.race([ac.resume(),new Promise(function(ok){setTimeout(ok,1500)})]);
+    if(me!=turnId)return;
+    if(ac.state!='running')throw new Error('الآيفون منع تشغيل الصوت، دوس المايك مرة ثانية');
     playing=ac.createBufferSource();playing.buffer=buf;playing.connect(ac.destination);playing.onended=function(){playing=null;then()};playing.start();
   }catch(e){if(me==turnId){say('⚠️ صوت AI ما اشتغل: '+e.message);then()}}
 }
@@ -949,10 +955,10 @@ async function send(part,label){
   try{
     var a=await ask(turn);
     hist.push(turn);hist=hist.slice(-4);w.textContent=a;log.appendChild(w);log.scrollTop=1e9;busy=false;
-    if(part.inlineData)speak(a,function(){if(box.style.display!='none'&&/[؟?]\s*$/.test(a))talk()});
+    speak(a,function(){if(box.style.display!='none'&&/[؟?]\s*$/.test(a))talk()});
   }catch(x){w.textContent=x.message||'صار خطأ';busy=false}
 }
-function sendText(){var q=inp.value.trim();if(!q||busy)return;inp.value='';send({text:q},q)}
+function sendText(){var q=inp.value.trim();if(!q||busy)return;inp.value='';ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();send({text:q},q)}
 /* تسجيل الصوت وتحويله WAV 16k */
 async function toWav(blob){
   var a=await ac.decodeAudioData(await blob.arrayBuffer()),d=a.getChannelData(0),step=a.sampleRate/16000,len=Math.floor(d.length/step),v=new DataView(new ArrayBuffer(44+len*2));
@@ -969,6 +975,7 @@ async function talk(){
   if(busy||opening)return;opening=true;
   try{
     ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+    session('play-and-record');
     var stream=await navigator.mediaDevices.getUserMedia({audio:true});
     var chunks=[],an=ac.createAnalyser(),src=ac.createMediaStreamSource(stream),buf=new Uint8Array(an.fftSize),spoke=false,start=Date.now(),quiet=start;
     src.connect(an);rec=new MediaRecorder(stream);
@@ -990,7 +997,7 @@ async function talk(){
 }
 box=document.createElement('div');
 box.style.cssText='display:none;position:fixed;inset:0;z-index:15;background:var(--bg);flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px))';
-box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">🤖 المساعد</b><button class="btn alt" style="width:auto;margin:0">إغلاق</button></div><div style="flex:1;overflow:auto;margin:8px 0"></div><div style="display:flex;gap:6px"><button class="btn" style="width:auto;margin:0">🎤</button><input placeholder="گول أو اكتب…"><button class="btn" style="width:auto;margin:0">إرسال</button></div>';
+box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">🤖 المساعد v5</b><button class="btn alt" style="width:auto;margin:0">إغلاق</button></div><div style="flex:1;overflow:auto;margin:8px 0"></div><div style="display:flex;gap:6px"><button class="btn" style="width:auto;margin:0">🎤</button><input placeholder="گول أو اكتب…"><button class="btn" style="width:auto;margin:0">إرسال</button></div>';
 document.body.appendChild(box);
 var btn=box.querySelectorAll('button');log=box.children[1];inp=box.querySelector('input');
 btn[0].onclick=function(){box.style.display='none';hush();if(rec)rec.stop();};
@@ -1005,7 +1012,7 @@ function greet(){
   say(g);
   speak(g,function(){if(box.style.display!='none')talk()});
 }
-mb.onclick=greet;mb.setAttribute('aria-label','المساعد الصوتي');
+window.openAI=greet;mb.onclick=greet;mb.setAttribute('aria-label','المساعد الصوتي');
 var prev=render;render=function(){prev.apply(this,arguments);mb.style.display=''};render();
 })();
 </script>
