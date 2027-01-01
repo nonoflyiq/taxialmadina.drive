@@ -919,5 +919,138 @@ window.clips={
 document.addEventListener('pointerdown',load,{once:true});
 })();
 </script>
+<script>
+/* ---- المساعد الذكي ---- */
+(function(){
+var TYPES=['بنزين','غاز','دهن','غسل','بنجر','غير'],hist=[],busy=false,last=null,box,log,inp,rec=null,ac=null;
+function S_(d){return {type:'string',description:d}}
+var N={type:'number'},B={type:'boolean'};
+function obj(p,r){return {type:'object',properties:p,required:r||[]}}
+function done(kind,o){(kind=='t'?S.trips:S.exps).push(o);push(kind,o);last=[kind,o];render();undoBtn();return {ok:true,saved:o}}
+var tools=[
+{name:'add_trip',description:'يسجل كروة. fare هو السعر النهائي بالدينار. لازم block و house أو kind.',
+ inputSchema:obj({place:S_('المكان'),fare:N,block:S_('رقم البلوك'),house:S_('رقم الدار'),kind:S_('guest للضيف، office للمكتب، وإلا فارغ'),debt:B,round_trip:B,note:S_('ملاحظة')},['place','fare']),
+ execute:function(a){
+  var kind=a.kind=='guest'||a.kind=='office'?a.kind:'',f=+a.fare;
+  if(!a.place||!(f>0))throw new Error('المكان أو السعر ناقص');
+  if(!kind&&(!a.block||!a.house))throw new Error('ناقص البلوك والدار، أو ضيف، أو من المكتب');
+  var d=today();
+  return done('t',{id:Date.now(),date:d,time:tm(),place:a.place,fare:f,p1:a.place,base:a.round_trip?f/2:f,p2:'',f2:0,wait:0,rt:!!a.round_trip,note:a.note||'',kind:kind,block:kind?'':String(a.block),house:kind?'':String(a.house),debt:!!a.debt,paidDate:a.debt?null:d});
+ }},
+{name:'add_expense',description:'يسجل صرفية.',
+ inputSchema:obj({type:{type:'string',enum:TYPES},amount:N,note:S_('ملاحظة'),monthly:B},['type','amount']),
+ execute:function(a){
+  var ty=TYPES.indexOf(a.type)>=0?a.type:'غير';
+  if(!(+a.amount>0))throw new Error('المبلغ ناقص');
+  return done('e',{id:Date.now(),date:today(),time:tm(),type:ty,amount:+a.amount,note:a.note||'',per:a.monthly===true?'m':a.monthly===false?'d':perOf({type:ty})});
+ }},
+{name:'search',description:'يطلع الكروات والصرفيات ومجاميعها. التواريخ YYYY-MM-DD.',
+ inputSchema:obj({from:S_('من تاريخ'),to:S_('إلى تاريخ'),text:S_('مكان أو ملاحظة أو نوع صرف'),block:S_('بلوك'),house:S_('دار'),debts_only:B}),
+ execute:function(a){
+  function ok(x,s){return (!a.from||x.date>=a.from)&&(!a.to||x.date<=a.to)&&(!a.text||nk(s).indexOf(nk(a.text))>=0)}
+  var t=T().filter(function(x){return ok(x,(x.place||'')+' '+(x.note||''))&&(!a.block||x.block==a.block)&&(!a.house||x.house==a.house)&&(!a.debts_only||owing(x))});
+  var e=a.debts_only||a.block||a.house?[]:E().filter(function(x){return ok(x,x.type+' '+(x.note||''))});
+  return {trips_count:t.length,trips_total:sum(t.map(function(x){return x.fare})),unpaid_total:sum(t.filter(owing).map(function(x){return x.fare})),expenses_total:sum(e.map(function(x){return x.amount})),trips:t.slice(-25),expenses:e.slice(-25)};
+ }}
+];
+function rules(){return 'أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. ما تگدر تحذف أو تسدد ديون. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
+function say(text,me){var d=document.createElement('div');d.textContent=text;d.style.cssText='padding:10px 13px;border-radius:16px;margin:6px 0;white-space:pre-wrap;max-width:85%;width:fit-content;'+(me?'background:var(--acc);color:var(--accink)':'background:var(--ib);margin-inline-start:auto');log.appendChild(d);log.scrollTop=1e9;return d}
+function undoBtn(){var k=last[0],o=last[1],b=document.createElement('button');b.className='btn alt';b.textContent='↩️ تراجع: '+(k=='t'?o.place+' '+n(o.fare):o.type+' '+n(o.amount));b.onclick=function(){o.del=true;push(k,o);render();b.textContent='انلغى التسجيل';b.disabled=true};log.appendChild(b)}
+async function ask(turn){
+  for(var i=0;i<5;i++){
+    var body=JSON.stringify({systemInstruction:{parts:[{text:rules()}]},contents:[].concat.apply([],hist.concat([turn])),tools:[{functionDeclarations:tools.map(function(t){return {name:t.name,description:t.description,parameters:t.inputSchema}})}]});
+    var r=await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:body});
+    if(r.status==401){set('ai_pin',(prompt('اكتب رمز المساعد:')||'').trim());r=await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:body})}
+    if(r.status==429)throw new Error('خلص الحد المجاني هسه، جرب بعد شوية');
+    if(!r.ok)throw new Error('صار خطأ بالمساعد ('+r.status+')');
+    var j=await r.json(),c=j.candidates&&j.candidates[0]&&j.candidates[0].content;
+    if(!c||!c.parts)throw new Error('ما وصل رد، عيد مرة ثانية');
+    turn.push(c);
+    var calls=c.parts.filter(function(p){return p.functionCall});
+    if(!calls.length)return c.parts.filter(function(p){return p.text&&!p.thought}).map(function(p){return p.text}).join('');
+    turn.push({role:'user',parts:calls.map(function(p){
+      var f=p.functionCall,out;try{out=tools.find(function(t){return t.name==f.name}).execute(f.args||{})}catch(x){out={error:x.message}}
+      var fr={name:f.name,response:{result:out}};if(f.id)fr.id=f.id;return {functionResponse:fr}})});
+  }
+  return 'ما گدرت أكمل الطلب';
+}
+var playing=null,turnId=0;
+function hush(){turnId++;if(playing){playing.onended=null;try{playing.stop()}catch(e){}playing=null}if(window.speechSynthesis)speechSynthesis.cancel()}
+function phoneVoice(text,then){
+  if(!window.speechSynthesis)return then();
+  var u=new SpeechSynthesisUtterance(text);u.lang='ar-SA';u.onend=then;speechSynthesis.speak(u);
+}
+async function speak(text,then){
+  if(get('tts')=='0')return then();
+  hush();var me=turnId;
+  try{
+    var r=await fetch('/api/tts',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:JSON.stringify({text:text})});
+    if(!r.ok)throw new Error(r.status);
+    var j=await r.json(),bin=atob(j.data),u=new Uint8Array(bin.length),buf;
+    for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    if(bin.slice(0,4)=='RIFF')buf=await ac.decodeAudioData(u.buffer);
+    else{var v=new DataView(u.buffer),len=u.length>>1;buf=ac.createBuffer(1,len,24000);var d=buf.getChannelData(0);for(var k=0;k<len;k++)d[k]=v.getInt16(k*2,true)/32768}
+    if(me!=turnId)return;
+    playing=ac.createBufferSource();playing.buffer=buf;playing.connect(ac.destination);playing.onended=function(){playing=null;then()};playing.start();
+  }catch(e){if(me==turnId)phoneVoice(text,then)}
+}
+async function send(part,label){
+  if(busy)return;busy=true;var me=say(label,true),w=say('…'),turn=[{role:'user',parts:[part]}];
+  try{
+    var a=await ask(turn);
+    hist.push(turn);hist=hist.slice(-4);w.textContent=a;log.appendChild(w);log.scrollTop=1e9;busy=false;
+    if(part.inlineData)speak(a,function(){if(box.style.display!='none'&&/[؟?]\s*$/.test(a))talk()});
+  }catch(x){w.textContent=x.message||'صار خطأ';busy=false}
+}
+function sendText(){var q=inp.value.trim();if(!q||busy)return;inp.value='';send({text:q},q)}
+/* تسجيل الصوت وتحويله WAV 16k */
+async function toWav(blob){
+  var a=await ac.decodeAudioData(await blob.arrayBuffer()),d=a.getChannelData(0),step=a.sampleRate/16000,len=Math.floor(d.length/step),v=new DataView(new ArrayBuffer(44+len*2));
+  function str(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))}
+  str(0,'RIFF');v.setUint32(4,36+len*2,true);str(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,len*2,true);
+  for(var i=0;i<len;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[Math.floor(i*step)]))*32767,true);
+  var u=new Uint8Array(v.buffer),bin='';for(var k=0;k<u.length;k+=8192)bin+=String.fromCharCode.apply(null,u.subarray(k,k+8192));
+  return btoa(bin);
+}
+var opening=false;
+async function talk(){
+  box.style.display='flex';hush();
+  if(rec)return rec.stop();
+  if(busy||opening)return;opening=true;
+  try{
+    if(window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(' '))}
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+    var stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    var chunks=[],an=ac.createAnalyser(),src=ac.createMediaStreamSource(stream),buf=new Uint8Array(an.fftSize),spoke=false,start=Date.now(),quiet=start;
+    src.connect(an);rec=new MediaRecorder(stream);
+    var timer=setInterval(function(){
+      an.getByteTimeDomainData(buf);var m=0;for(var i=0;i<buf.length;i++)m=Math.max(m,Math.abs(buf[i]-128));
+      var now=Date.now();if(m>10){spoke=true;quiet=now}
+      if(now-start>20000||(spoke&&now-quiet>1800)||(!spoke&&now-start>7000))rec&&rec.stop();
+    },100);
+    rec.ondataavailable=function(e){chunks.push(e.data)};
+    rec.onstop=async function(){
+      clearInterval(timer);stream.getTracks().forEach(function(t){t.stop()});src.disconnect();rec=null;mic.textContent='🎤';
+      if(box.style.display=='none')return;
+      if(!spoke&&Date.now()-start>=7000)return say('ما سمعتك، دوس المايك وعيد');
+      try{send({inlineData:{mimeType:'audio/wav',data:await toWav(new Blob(chunks))}},'🎤 رسالة صوتية')}catch(e){say('ما گدرت أقرا التسجيل، عيد')}
+    };
+    rec.start();mic.textContent='⏹';
+  }catch(e){say('اسمح للتطبيق باستخدام المايك')}
+  finally{opening=false}
+}
+box=document.createElement('div');
+box.style.cssText='display:none;position:fixed;inset:0;z-index:15;background:var(--bg);flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px))';
+box.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:20px">🤖 المساعد</b><button class="btn alt" style="width:auto;margin:0">إغلاق</button></div><div style="flex:1;overflow:auto;margin:8px 0"></div><div style="display:flex;gap:6px"><button class="btn" style="width:auto;margin:0">🎤</button><input placeholder="گول أو اكتب…"><button class="btn" style="width:auto;margin:0">إرسال</button></div>';
+document.body.appendChild(box);
+var btn=box.querySelectorAll('button');log=box.children[1];inp=box.querySelector('input');
+btn[0].onclick=function(){box.style.display='none';hush();if(rec)rec.stop();try{speechSynthesis.cancel()}catch(e){}};
+var mic=btn[1];mic.onclick=talk;btn[2].onclick=sendText;
+inp.onkeydown=function(e){if(e.key=='Enter')sendText()};
+say('هلا! گلي «سجل كروة المطار ١٠ آلاف، بلوك ٣ دار ١٢» أو «شكد صرفت بنزين هالشهر؟»');
+mb.onclick=talk;mb.setAttribute('aria-label','المساعد الصوتي');
+var prev=render;render=function(){prev.apply(this,arguments);mb.style.display=''};render();
+})();
+</script>
 </body>
 </html>
