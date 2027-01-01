@@ -21,7 +21,9 @@ module.exports = async (req, res) => {
     if (r.status === 400) r = await call(m, false);
     if (r.ok) break;
   }
-  if (!r.ok) return res.status(r.status).end();
+  if (!r.ok) return res.status(r.status).send((await r.text()).slice(0, 500));
   const j = await r.json();
   const a = j.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData;
-  if (!a) return res.status(502).end();
+  if (!a) return res.status(502).send('no audio: ' + JSON.stringify(j).slice(0, 300));
+  res.status(200).json({ data: a.data });
+};
