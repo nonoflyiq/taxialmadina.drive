@@ -304,11 +304,12 @@ async function mkReport(o){
     if(!dl){msg='الحفظ مو متوفر هنا';return render()}
     var FF='"IBM Plex Sans Arabic",Tahoma,sans-serif';
     try{await document.fonts.load('700 30px '+FF);await document.fonts.load('400 24px '+FF)}catch(e){}
-    var W=1240,H=1754,XR=1170,RH=54,pages=[],cv,cx,y;
+    var W=1240,H=1754,XR=1170,RH=54,pages=[],cv,cx,y,k=1;
+    if(o.img){H=440+RH*Math.max(1,o.rows.length)+(o.sum||[]).length*58;k=Math.min(1,13000/H)}
     function txt(s,x,yy,font,col,al){cx.font=font;cx.fillStyle=col;cx.textAlign=al||'right';cx.fillText(s,x,yy)}
     function fit(s,mw,font){cx.font=font;s=String(s);if(cx.measureText(s).width<=mw)return s;while(s.length>1&&cx.measureText(s+'…').width>mw)s=s.slice(0,-1);return s+'…'}
     function newPage(first){
-      cv=document.createElement('canvas');cv.width=W;cv.height=H;cx=cv.getContext('2d');cx.direction='rtl';
+      cv=document.createElement('canvas');cv.width=W*k;cv.height=H*k;cx=cv.getContext('2d');cx.scale(k,k);cx.direction='rtl';
       cx.fillStyle='#fff';cx.fillRect(0,0,W,H);pages.push(cv);
       if(first){txt('دفتر التكسي — '+o.title,XR,110,'700 46px '+FF,'#25302e');txt(o.sub,XR,165,'400 30px '+FF,'#6f7c78');y=210}
       else{txt(o.title+' — '+o.sub,XR,100,'700 28px '+FF,'#6f7c78');y=140}
@@ -334,6 +335,7 @@ async function mkReport(o){
       if(!last){cx.fillStyle='#dfe6e3';cx.fillRect(70,y+51,1100,1)}
       y+=last?58:52;
     });
+    if(o.img){var bl=await new Promise(function(ok){cv.toBlob(ok,'image/jpeg',0.92)});if(!bl)throw new Error('img');await dl.save({filename:o.file,data:bl});return}
     var jp=pages.map(function(c,i){
       cx=c.getContext('2d');cx.direction='rtl';txt('صفحة '+(i+1)+' / '+pages.length,W/2,H-50,'400 22px '+FF,'#6f7c78','center');
       var b=atob(c.toDataURL('image/jpeg',0.92).split(',')[1]),u=new Uint8Array(b.length);
@@ -357,14 +359,13 @@ function debtGroups(){
     if(dsort=='month')return y.k.localeCompare(x.k);
     return dsort=='old'?byWhen(x.a[0],y.a[0]):byWhen(y.a[0],x.a[0])});
 }
-function pdfDebts(){
+function pdfDebts(img){
   var G=debtGroups(),L=[];G.forEach(function(x){L=L.concat(x.a)});
   if(!L.length){msg='ماكو ديون بهاي المدة';return render()}
-  var sm=G.map(function(x){var t=x.a[0];return [dsort=='month'?'شهر '+x.k:t.kind?kindLbl(t.kind):'بلوك / دار: '+(t.block||'-')+' / '+(t.house||'-'),n(x.s)]});
-  sm.push(['مجموع الديون',n(sum(L.map(function(t){return t.fare})))]);
-  mkReport({title:'الديون',sub:dfrom||dto?'من '+(dfrom||'البداية')+' إلى '+(dto||today()):'حتى '+today(),file:'taxi-debts-'+(dto||today())+'.pdf',
-    cols:[{h:'البلوك',w:130},{h:'الدار',w:110},{h:'التاريخ',w:190},{h:'الوقت',w:110},{h:'الوجهة',w:330},{h:'السعر',w:230}],
-    rows:L.map(function(t){return {c:[t.kind?kindS(t.kind):(t.block||'-'),t.kind?'-':(t.house||'-'),t.date,t.time,t.place,fm(t.fare)]}}),sum:sm});
+  mkReport({title:'الديون',img:img===true,sub:dfrom||dto?'من '+(dfrom||'البداية')+' إلى '+(dto||today()):'حتى '+today(),file:'taxi-debts-'+(dto||today())+(img===true?'.jpg':'.pdf'),
+    cols:[{h:'البلوك',w:110},{h:'الدار',w:90},{h:'التاريخ',w:180},{h:'الوقت',w:100},{h:'الوجهة',w:320},{h:'مرجع',w:120},{h:'السعر',w:180}],
+    rows:L.map(function(t){return {c:[t.kind?kindS(t.kind):(t.block||'-'),t.kind?'-':(t.house||'-'),t.date,t.time,t.place,t.rt?'مرجع':'-',fm(t.fare)]}}),
+    sum:[['مجموع الديون',n(sum(L.map(function(t){return t.fare})))]]});
 }
 function pdfMonthExp(){
   var X=E().filter(function(e){return e.date.slice(0,7)==mon}).sort(function(a,b){return (a.date+(a.time||'')).localeCompare(b.date+(b.time||''))});
@@ -621,7 +622,7 @@ function vDebt(){
   var bar='<div class="card"><label>↕️ الترتيب</label><select onchange="dset(\'s\',this.value)">'+opts+'</select>'+
     '<label>من تاريخ</label><input type="date" value="'+dfrom+'" onchange="dset(\'f\',this.value)"><label>إلى تاريخ</label><input type="date" value="'+dto+'" onchange="dset(\'t\',this.value)">'+
     (dfrom||dto?'<button class="btn alt" onclick="dset(\'f\',\'\');dset(\'t\',\'\')">كل التواريخ</button>':'')+'</div>';
-  return head('الديون')+'<div class="hero"><div class="s">مجموع الديون</div><div class="big">'+n(tot)+'</div></div>'+bar+(tot?'<button class="btn" onclick="pdfDebts()">حمّل ملف الديون PDF</button>':'')+(h||'<div class="card empty">ما اكو ديون 👌</div>');
+  return head('الديون')+'<div class="hero"><div class="s">مجموع الديون</div><div class="big">'+n(tot)+'</div></div>'+bar+(tot?'<button class="btn" onclick="pdfDebts()">حمّل ملف الديون PDF</button><button class="btn alt" style="margin-bottom:12px" onclick="pdfDebts(true)">حمّل الديون صورة</button>':'')+(h||'<div class="card empty">ما اكو ديون 👌</div>');
 }
 function vDay(){
   var dayT=T().filter(function(t){return t.date==day}),X=E().filter(function(e){return e.date==day});
