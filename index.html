@@ -921,10 +921,10 @@ var N={type:'number'},B={type:'boolean'};
 function obj(p,r){return {type:'object',properties:p,required:r||[]}}
 function done(kind,o){(kind=='t'?S.trips:S.exps).push(o);push(kind,o);last=[kind,o];render();undoBtn();return {ok:true,saved:o}}
 var tools=[
-{name:'add_trip',description:'يسجل كروة. fare هو السعر النهائي بالدينار. لازم block و house أو kind.',
+{name:'add_trip',description:'يسجل كروة. fare هو سعر الروحة الواحدة بالدينار. إذا مرجع (ذهاب وإياب، روحة ورجعة) خلي round_trip=true والتطبيق يضرب السعر بـ2، لا تضربه انت. لازم block و house أو kind.',
  inputSchema:obj({place:S_('المكان'),fare:N,block:S_('رقم البلوك'),house:S_('رقم الدار'),kind:S_('guest للضيف، office للمكتب، وإلا فارغ'),debt:B,round_trip:B,note:S_('ملاحظة')},['place','fare']),
  execute:function(a){
-  var kind=a.kind=='guest'||a.kind=='office'?a.kind:'',f=+a.fare;
+  var kind=a.kind=='guest'||a.kind=='office'?a.kind:'',f=+a.fare*(a.round_trip?2:1);
   if(!a.place||!(f>0))throw new Error('المكان أو السعر ناقص');
   if(!kind&&(!a.block||!a.house))throw new Error('ناقص البلوك والدار، أو ضيف، أو من المكتب');
   var d=today();
@@ -1093,11 +1093,17 @@ tools.push({name:'end_chat',description:'يسد المحادثة من يودّع
  },250);return {ok:true}}});
 tools.push(
 {name:'edit_record',description:'يعدل كروة أو صرفية حسب id (من search). أرسل بس الحقول المتغيرة. التاريخ YYYY-MM-DD.',
- inputSchema:obj({id:N,expense:B,fare:N,place:S_('المكان'),block:S_('بلوك'),house:S_('دار'),date:S_('تاريخ'),debt:B,note:S_('ملاحظة'),amount:N,type:S_('نوع الصرفية')},['id']),
+ inputSchema:obj({id:N,expense:B,fare:N,place:S_('المكان'),block:S_('بلوك'),house:S_('دار'),date:S_('تاريخ'),debt:B,round_trip:B,note:S_('ملاحظة'),amount:N,type:S_('نوع الصرفية')},['id']),
  execute:function(a){var k=a.expense?'e':'t',o=(a.expense?S.exps:S.trips).find(function(x){return x.id==a.id});
   if(!o)throw new Error('ما لگيت السجل');
   if(a.date&&!/^\d{4}-\d\d-\d\d$/.test(a.date))throw new Error('التاريخ غلط');
   if(a.fare!=null&&!(a.fare>0)||a.amount!=null&&!(a.amount>0))throw new Error('المبلغ غلط');
+  if(!a.expense){ // المرجع: السعر المرسل سعر روحة وحدة
+   var rt=a.round_trip==null?!!o.rt:!!a.round_trip;
+   if(a.fare!=null)a=Object.assign({},a,{fare:a.fare*(rt?2:1)});
+   else if(rt!=!!o.rt)a=Object.assign({},a,{fare:rt?o.fare*2:Math.round(o.fare/2)});
+   o.rt=rt;
+  }
   (a.expense?['amount','type','date','note']:['fare','place','block','house','date','note']).forEach(function(f){if(a[f]!=null)o[f]=a[f]});
   if(!a.expense){
    if(a.fare!=null||a.place!=null){o.p1=o.place;o.base=Math.round(o.fare/(o.rt?2:1));o.p2='';o.f2=0;o.wait=0}
@@ -1126,6 +1132,7 @@ function describe(name,a){
   if(a.id!=null){var o=(a.expense?S.exps:S.trips).find(function(x){return x.id==a.id});
     if(o)l.push('السجل: '+(o.place||o.type)+(o.block?'، بلوك '+o.block+' دار '+o.house:'')+'، '+(o.fare||o.amount)+'، '+o.date)}
   Object.keys(a).forEach(function(k){if(AR[k])l.push(AR[k]+': '+(a[k]===true?'نعم':a[k]===false?'لا':a[k]))});
+  if(a.round_trip&&a.fare)l.push('المجموع مع المرجع: '+a.fare*2);
   return l.join('\n');
 }
 function dropAsk(){pending=null;var c=box.querySelector('.ask');if(c)c.remove()}
