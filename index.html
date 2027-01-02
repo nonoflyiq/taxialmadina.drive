@@ -188,9 +188,10 @@ async function gRestore(){
   gSay('لگيت نسخة بتاريخ '+d.at+' بيها '+d.trips.length+' كروة');
   var b=document.getElementById('gy');b.style.display='';
   b.onclick=function(){
-    S.trips=gMerge(d.trips,S.trips);S.exps=gMerge(d.exps,S.exps);save();
+    var rem={};d.trips.forEach(function(t){rem['t'+t.id]=Object.assign({k:'t'},t)});d.exps.forEach(function(t){rem['e'+t.id]=Object.assign({k:'e'},t)});
+    mergeIn(rem,true,true);
     var p=Object.assign({},d.prices,myPrices());localStorage.setItem('prices',JSON.stringify(p));Object.assign(PRICES,p);
-    render();b.style.display='none';gSay('✅ رجعت البيانات');
+    render();b.style.display='none';gSay('✅ رجعت البيانات، صار بالتطبيق '+T().length+' كروة');
   };
 }
 function gOpen(){
@@ -219,11 +220,12 @@ function push(kind,o){
   if(db){db.doc(kind+o.id).set(Object.assign({k:kind},o)).then(function(){pushErr=false;stat()}).catch(function(){pushErr=true;stat()})}
 }
 function stat(){var s=document.getElementById('st');if(s){s.className='st'+(cloud&&!pushErr?' ok':'');s.textContent=cloud&&!pushErr?'محفوظ بحسابك ✓':'محفوظ بالتلفون فقط'}}
-function mergeIn(remote,pushBack){
+function mergeIn(remote,pushBack,back){
   var loc={};S.trips.forEach(function(t){loc['t'+t.id]=['t',t]});S.exps.forEach(function(e){loc['e'+e.id]=['e',e]});
   Object.keys(remote).forEach(function(id){
     var r=remote[id],l=loc[id];
-    if(!l||(r.u||0)>(l[1].u||0)){var o=Object.assign({},r);var k=o.k;delete o.k;
+    var und=back&&l&&l[1].del&&!r.del; // الاسترجاع يرجّع الممسوح
+    if(!l||und||(r.u||0)>(l[1].u||0)){var o=Object.assign({},r);if(und){o.del=false;o.u=Date.now()}var k=o.k;delete o.k;
       if(l){Object.assign(l[1],o)}else{(k=='t'?S.trips:S.exps).push(o)}}
   });
   if(pushBack&&db){Object.keys(loc).forEach(function(id){var r=remote[id];if(!r||(loc[id][1].u||0)>(r.u||0)){db.doc(id).set(Object.assign({k:loc[id][0]},loc[id][1]))}})}
@@ -283,14 +285,14 @@ function pasteSheet(){ovShow('<h1 style="font-size:22px;margin:0 0 6px">استر
 function restoreText(){
   try{var o=JSON.parse(document.getElementById('xt3').value),rem={};
     (o.trips||[]).forEach(function(t){rem['t'+t.id]=Object.assign({k:'t'},t)});(o.exps||[]).forEach(function(t){rem['e'+t.id]=Object.assign({k:'e'},t)});
-    mergeIn(rem,true);edClose();msg='تم الاسترجاع ✓';render()}
+    mergeIn(rem,true,true);edClose();msg='تم الاسترجاع ✓';render()}
   catch(e){var m=document.getElementById('em');if(m)m.textContent='النص مو صحيح'}
 }
 function restore(inp){
   var f=inp.files[0];if(!f)return;var r=new FileReader();
   r.onload=function(){try{var o=JSON.parse(r.result),rem={};
     (o.trips||[]).forEach(function(t){rem['t'+t.id]=Object.assign({k:'t'},t)});(o.exps||[]).forEach(function(t){rem['e'+t.id]=Object.assign({k:'e'},t)});
-    mergeIn(rem,true);msg='تم الاسترجاع ✓';render()}catch(e){msg='الملف مو صحيح';render()}};
+    mergeIn(rem,true,true);msg='تم الاسترجاع ✓';render()}catch(e){msg='الملف مو صحيح';render()}};
   r.readAsText(f);
 }
 
