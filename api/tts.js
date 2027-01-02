@@ -2,7 +2,6 @@
 module.exports = async (req, res) => {
   const test = req.method === 'GET'; // فحص من المتصفح: /api/tts
   if (req.method !== 'POST' && !test) return res.status(405).end();
-  if (process.env.APP_PIN && (test ? req.query.pin : req.headers['x-pin']) !== process.env.APP_PIN) return res.status(401).end();
   const text = test ? 'هلا، الصوت شغال' : String((req.body && req.body.text) || '').slice(0, 800);
   if (!text) return res.status(400).end();
   const call = (model, styled) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
