@@ -1,8 +1,11 @@
 // عدّاد الأجهزة: افتح /api/count?key=كلمة_السر حتى تشوف العدد
 module.exports = async (req, res) => {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) return res.status(500).send('قاعدة البيانات بعدها ما مربوطة');
+  // يلكه متغيرات Upstash حتى لو Vercel حطلها بادئة بالاسم
+  const find = re => process.env[Object.keys(process.env).find(k => re.test(k))];
+  const url = find(/(KV_REST_API_URL|REDIS_REST_URL)$/);
+  const token = find(/(KV_REST_API_TOKEN|REDIS_REST_TOKEN)$/); // مو READ_ONLY
+  if (!url || !token) return res.status(500).send('قاعدة البيانات بعدها ما مربوطة. الأسماء الموجودة: ' +
+    (Object.keys(process.env).filter(k => /KV|REDIS|UPSTASH/i.test(k)).join(', ') || 'ولا واحد'));
   const db = async cmd => (await (await fetch(url, {
     method: 'POST', headers: { authorization: 'Bearer ' + token }, body: JSON.stringify(cmd)
   })).json()).result;
