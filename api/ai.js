@@ -3,7 +3,7 @@ module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).end();
   const key = process.env.GEMINI_API_KEY;
   if (!key) return res.status(500).json({ error: 'GEMINI_API_KEY missing' });
-  const models = [process.env.GEMINI_MODEL || 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+  const models = [process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
   let r;
   for (const m of models) {
     r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
