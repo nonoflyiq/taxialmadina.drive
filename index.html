@@ -142,53 +142,49 @@ function priceEd(){
   list();
 }
 window.priceEd=priceEd;
-/* ---- نسخة احتياطية بحساب Google ---- */
-var gTok=null,gExp=0,gClient=null,gThen=null;
+/* ---- نسخة احتياطية بحساب Google (Firebase) ---- */
+var FB={apiKey:"AIzaSyCsjNxdseCOxOGqJjsf7hdYGiebDUQSPRM",authDomain:"taxidrevi.firebaseapp.com",projectId:"taxidrevi",storageBucket:"taxidrevi.firebasestorage.app",messagingSenderId:"39257534419",appId:"1:39257534419:web:9f0f9a9c6f3bf5e50fc926"};
+var fbReady=null;
 function gLoad(){
-  if(gClient)return Promise.resolve();
-  return fetch('/api/gconfig').then(function(r){return r.json()}).then(function(c){
-    if(!c.id)throw new Error('ربط Google بعده ما مفعّل');
-    return new Promise(function(ok,no){
-      var s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onerror=function(){no(new Error('ماكو نت'))};
-      s.onload=function(){gClient=google.accounts.oauth2.initTokenClient({client_id:c.id,scope:'https://www.googleapis.com/auth/drive.appdata',
-        callback:function(t){if(!t.access_token)return gSay('ما انربط الحساب');gTok=t.access_token;gExp=Date.now()+(t.expires_in-60)*1000;localStorage.setItem('glinked','1');if(gThen)gThen()},
-        error_callback:function(){gSay('انسدت صفحة Google، دوس مرة ثانية')}});ok()};
-      document.head.appendChild(s);
-    });
+  if(fbReady)return fbReady;
+  function js(n){return new Promise(function(ok,no){var s=document.createElement('script');s.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-'+n+'-compat.js';s.onload=ok;s.onerror=function(){no(new Error('ماكو نت'))};document.head.appendChild(s)})}
+  fbReady=js('app').then(function(){return Promise.all([js('auth'),js('firestore')])}).then(function(){
+    firebase.initializeApp(FB);
+    return new Promise(function(ok){var off=firebase.auth().onAuthStateChanged(function(){off();ok()})});
   });
+  fbReady.catch(function(){fbReady=null});
+  return fbReady;
 }
 function gSay(t){var e=document.getElementById('gm');if(e)e.textContent=t}
+function gErr(e){gSay('⚠️ '+(e.code||e.message))}
 function gAuth(fn){ // لازم تنستدعى من دوسة مباشرة حتى تنفتح صفحة Google
-  if(!gClient)return gSay('لحظة… دوس مرة ثانية');
-  function go(){gSay('⏳ لحظة…');fn().catch(function(e){gSay('⚠️ '+e.message)})}
-  if(gTok&&Date.now()<gExp)return go();
-  gThen=go;gClient.requestAccessToken();
+  if(!window.firebase||!firebase.auth)return gSay('لحظة… دوس مرة ثانية');
+  function go(){gSay('⏳ لحظة…');fn().catch(gErr)}
+  if(firebase.auth().currentUser)return go();
+  firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(go,gErr);
 }
-async function gApi(url,opt){
-  opt=opt||{};opt.headers=Object.assign({authorization:'Bearer '+gTok},opt.headers||{});
-  var r=await fetch('https://www.googleapis.com/'+url,opt);
-  if(!r.ok){if(r.status==401)gTok=null;throw new Error('Google رفض ('+r.status+')')}
-  return r.json();
-}
+function gCol(){return firebase.firestore().collection('users').doc(firebase.auth().currentUser.uid).collection('backup')}
 async function gRead(){
-  var l=await gApi("drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id)&q=name%3D'taxi-backup.json'");
-  if(!l.files.length)return {id:null,data:null};
-  return {id:l.files[0].id,data:await gApi('drive/v3/files/'+l.files[0].id+'?alt=media')};
+  var m=await gCol().doc('meta').get({source:'server'});if(!m.exists)return null;
+  var txt='';for(var i=0;i<m.data().parts;i++)txt+=(await gCol().doc('p'+i).get({source:'server'})).data().d;
+  return JSON.parse(txt);
 }
 function gMerge(a,b){ // يجمع السجلات، والأحدث تعديلاً يغلب
   var m={};(a||[]).concat(b||[]).forEach(function(x){if(!m[x.id]||(x.u||0)>=(m[x.id].u||0))m[x.id]=x});
   return Object.keys(m).map(function(k){return m[k]}).sort(function(x,y){return x.id-y.id});
 }
 async function gSave(){
-  var old=await gRead(),o=old.data||{};
+  var o=await gRead()||{};
   var data={trips:gMerge(o.trips,S.trips),exps:gMerge(o.exps,S.exps),prices:Object.assign({},o.prices,myPrices()),at:today()};
   if(!data.trips.length&&!data.exps.length)throw new Error('ماكو بيانات تنحفظ');
-  var id=old.id||(await gApi('drive/v3/files',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'taxi-backup.json',parents:['appDataFolder']})})).id;
-  await gApi('upload/drive/v3/files/'+id+'?uploadType=media',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
-  localStorage.setItem('gat',String(Date.now()));gSay('✅ انحفظت النسخة: '+data.trips.length+' كروة');
+  // نقسمها لأجزاء لأن المستند الواحد بـ Firestore محدود الحجم
+  var txt=JSON.stringify(data),parts=Math.ceil(txt.length/250000),b=firebase.firestore().batch();
+  for(var i=0;i<parts;i++)b.set(gCol().doc('p'+i),{d:txt.slice(i*250000,(i+1)*250000)});
+  b.set(gCol().doc('meta'),{parts:parts,at:data.at});await b.commit();
+  localStorage.setItem('glinked','1');localStorage.setItem('gat',String(Date.now()));gSay('✅ انحفظت النسخة: '+data.trips.length+' كروة');
 }
 async function gRestore(){
-  var d=(await gRead()).data;if(!d)throw new Error('ماكو نسخة بهذا الحساب');
+  var d=await gRead();if(!d)throw new Error('ماكو نسخة بهذا الحساب');
   gSay('لگيت نسخة بتاريخ '+d.at+' بيها '+d.trips.length+' كروة');
   var b=document.getElementById('gy');b.style.display='';
   b.onclick=function(){
@@ -199,15 +195,15 @@ async function gRestore(){
 }
 function gOpen(){
   var at=+localStorage.getItem('gat');
-  ovShow('<h2 style="margin-top:0">☁️ النسخة الاحتياطية</h2><p id="gm">'+(at?'آخر نسخة: '+new Date(at).toLocaleDateString('en-GB'):'ماكو نسخة من هذا الموبايل بعد')+'</p><button class="btn" id="gs">اربط حساب Google واحفظ نسخة</button><button class="btn alt" id="gr">استرجع النسخة</button><button class="btn" id="gy" style="display:none">✅ نعم، رجّعها</button><button class="btn alt" onclick="edClose()">تم</button>');
+  ovShow('<h2 style="margin-top:0">☁️ النسخة الاحتياطية</h2><p id="gm">⏳ لحظة…</p><button class="btn" id="gs">اربط حساب Google واحفظ نسخة</button><button class="btn alt" id="gr">استرجع النسخة</button><button class="btn" id="gy" style="display:none">✅ نعم، رجّعها</button><button class="btn alt" id="go">تبديل الحساب</button><button class="btn alt" onclick="edClose()">تم</button>');
   document.getElementById('gs').onclick=function(){gAuth(gSave)};
   document.getElementById('gr').onclick=function(){gAuth(gRestore)};
-  gLoad().catch(function(e){gSay('⚠️ '+e.message)});
+  document.getElementById('go').onclick=function(){if(window.firebase&&firebase.auth)firebase.auth().signOut().then(function(){document.getElementById('gy').style.display='none';gSay('طلعت من الحساب')})};
+  gLoad().then(function(){var u=firebase.auth().currentUser;gSay((u?u.email+' · ':'')+(at?'آخر نسخة: '+new Date(at).toLocaleDateString('en-GB'):'ماكو نسخة من هذا الموبايل بعد'))}).catch(gErr);
 }
 window.gOpen=gOpen;
 setTimeout(function(){var at=+localStorage.getItem('gat');
   if(localStorage.getItem('glinked')&&Date.now()-at>3*864e5)alertBox('صار أكثر من 3 أيام بدون نسخة احتياطية. الإعدادات ← النسخة الاحتياطية')},4000);
-
 function lastPrice(name){name=name.trim();var q=nk(name);if(q==nk('مطار النجف'))q=nk('المطار');for(var k in PRICES){if(nk(k)==q)return PRICES[k]}for(var i=S.trips.length-1;i>=0;i--){var t=S.trips[i];if(t.del)continue;if(t.p2&&t.p2==name&&t.f2)return t.f2;if((t.p1||t.place)==name)return t.base||Math.round(t.fare/(t.rt?2:1))}return ''}
 function fillPrice(inp){var f=document.getElementById(inp.id=='p'?'f':inp.id=='p2'?'f2':'');if(!f||(f.value&&f.dataset.auto!='1'))return;var v=lastPrice(inp.value);f.value=v;f.dataset.auto=v?'1':'';prev()}
 document.addEventListener('input',function(e){if(e.target.id=='p'||e.target.id=='p2')fillPrice(e.target)});
