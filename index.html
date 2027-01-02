@@ -123,6 +123,91 @@ function prev(){var p=document.getElementById('pv'),t=total();p.textContent=((rt
 function more(id,b){var d=document.getElementById(id);d.hidden=!d.hidden;b.classList.toggle('on',!d.hidden);prev()}
 var PRICES={"ابو خالد": 5000, "ابو صخير": 10000, "ابو طالب": 4000, "الاسكان": 5000, "الاشتراكي": 5000, "الامير": 5000, "الانصار": 5000, "حي الامام المهدي": 5000, "البراكية": 7000, "الجامعة": 5000, "الجديدة": 4000, "الجزيرة": 4000, "الجمعية": 4000, "جامعة الكوفة": 5000, "الحرفيين": 5000, "الحرية": 15000, "الحسين": 5000, "الحنانة": 5000, "الحيدرية": 15000, "الحيرة": 15000, "خان المخضر": 5000, "الرحمة": 4000, "الرضوية": 7000, "السلام": 4000, "السواق": 5000, "الشامل مول": 4000, "الشرطة": 4000, "الشعراء": 5000, "شارع المدينة": 4000, "شارع المطار": 6000, "شارع المعمل": 7000, "الصحة": 5000, "حي الصناعي": 6000, "العباسية": 10000, "العدالة": 5000, "العسكري": 4000, "العلماء": 4000, "حي عدن": 5000, "عماد سكر": 5000, "الغدير": 5000, "الغري": 4000, "الفاو": 3000, "الفرات": 5000, "القادسية": 5000, "القدس": 5000, "قرية الغدير الاولى": 4000, "قرية الغدير الثانية": 3000, "قنبر": 4000, "الكراج الجنوبي": 5000, "الكرامة": 4000, "الكوفة": 6000, "كورنيش الكوفة": 7000, "كراج بغداد": 4000, "كريت مول": 4000, "المدينة القديمة": 5000, "المستشفى الالماني": 4000, "المشخاب": 20000, "المعلمين": 5000, "المعهد التقني (نجف - كوفة)": 8000, "المكرمة": 4000, "المهندسين": 3000, "الميلاد": 3000, "المطار": 14000, "مكتب الرشيد": 4000, "ميسان": 5000, "النداء": 3000, "النصر": 3000, "النفط": 4000, "النموذجية": 4000, "الهندية": 4000, "الوفاء": 5000, "وادي السلام القديم": 4000, "وادي السلام الجديد": 3000};
 function nk(t){return String(t).trim().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')}
+function myPrices(){try{return JSON.parse(localStorage.getItem('prices'))||{}}catch(e){return {}}}
+Object.assign(PRICES,myPrices());
+function setPrice(name,v){
+  name=String(name||'').trim();v=Math.round(+v);if(!name||!(v>0))throw new Error('الاسم أو السعر ناقص');
+  for(var k in PRICES)if(nk(k)==nk(name)){name=k;break}
+  var isNew=!(name in PRICES),m=myPrices();PRICES[name]=m[name]=v;localStorage.setItem('prices',JSON.stringify(m));
+  if(isNew&&typeof AREAS!='undefined')AREAS.push(name);return name;
+}
+function priceEd(){
+  ovShow('<h2 style="margin-top:0">💰 أسعار الكراوي</h2><label>اسم المكان</label><input id="pn"><label>الكروة</label><input id="pv" type="number" inputmode="numeric"><button class="btn" id="ps">احفظ</button><input id="pq" placeholder="🔍 دوّر على مكان" style="margin-top:12px"><div id="pl" style="max-height:35vh;overflow:auto"></div><button class="btn alt" onclick="edClose()">تم</button>');
+  var $=function(i){return document.getElementById(i)};
+  function list(){var q=nk($('pq').value.trim());$('pl').innerHTML='';Object.keys(PRICES).filter(function(k){return !q||nk(k).indexOf(q)>=0}).forEach(function(k){
+    var d=document.createElement('div');d.className='it';d.innerHTML='<div>'+esc(k)+'</div><div class="e">'+n(PRICES[k])+' ✎</div>';
+    d.onclick=function(){$('pn').value=k;$('pv').value=PRICES[k];$('pv').focus()};$('pl').appendChild(d)})}
+  $('pq').oninput=list;
+  $('ps').onclick=function(){try{setPrice($('pn').value,$('pv').value);$('pn').value=$('pv').value='';list()}catch(e){alertBox(e.message)}};
+  list();
+}
+window.priceEd=priceEd;
+/* ---- نسخة احتياطية بحساب Google ---- */
+var gTok=null,gExp=0,gClient=null,gThen=null;
+function gLoad(){
+  if(gClient)return Promise.resolve();
+  return fetch('/api/gconfig').then(function(r){return r.json()}).then(function(c){
+    if(!c.id)throw new Error('ربط Google بعده ما مفعّل');
+    return new Promise(function(ok,no){
+      var s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onerror=function(){no(new Error('ماكو نت'))};
+      s.onload=function(){gClient=google.accounts.oauth2.initTokenClient({client_id:c.id,scope:'https://www.googleapis.com/auth/drive.appdata',
+        callback:function(t){if(!t.access_token)return gSay('ما انربط الحساب');gTok=t.access_token;gExp=Date.now()+(t.expires_in-60)*1000;localStorage.setItem('glinked','1');if(gThen)gThen()},
+        error_callback:function(){gSay('انسدت صفحة Google، دوس مرة ثانية')}});ok()};
+      document.head.appendChild(s);
+    });
+  });
+}
+function gSay(t){var e=document.getElementById('gm');if(e)e.textContent=t}
+function gAuth(fn){ // لازم تنستدعى من دوسة مباشرة حتى تنفتح صفحة Google
+  if(!gClient)return gSay('لحظة… دوس مرة ثانية');
+  function go(){gSay('⏳ لحظة…');fn().catch(function(e){gSay('⚠️ '+e.message)})}
+  if(gTok&&Date.now()<gExp)return go();
+  gThen=go;gClient.requestAccessToken();
+}
+async function gApi(url,opt){
+  opt=opt||{};opt.headers=Object.assign({authorization:'Bearer '+gTok},opt.headers||{});
+  var r=await fetch('https://www.googleapis.com/'+url,opt);
+  if(!r.ok){if(r.status==401)gTok=null;throw new Error('Google رفض ('+r.status+')')}
+  return r.json();
+}
+async function gRead(){
+  var l=await gApi("drive/v3/files?spaces=appDataFolder&orderBy=modifiedTime%20desc&fields=files(id)&q=name%3D'taxi-backup.json'");
+  if(!l.files.length)return {id:null,data:null};
+  return {id:l.files[0].id,data:await gApi('drive/v3/files/'+l.files[0].id+'?alt=media')};
+}
+function gMerge(a,b){ // يجمع السجلات، والأحدث تعديلاً يغلب
+  var m={};(a||[]).concat(b||[]).forEach(function(x){if(!m[x.id]||(x.u||0)>=(m[x.id].u||0))m[x.id]=x});
+  return Object.keys(m).map(function(k){return m[k]}).sort(function(x,y){return x.id-y.id});
+}
+async function gSave(){
+  var old=await gRead(),o=old.data||{};
+  var data={trips:gMerge(o.trips,S.trips),exps:gMerge(o.exps,S.exps),prices:Object.assign({},o.prices,myPrices()),at:today()};
+  if(!data.trips.length&&!data.exps.length)throw new Error('ماكو بيانات تنحفظ');
+  var id=old.id||(await gApi('drive/v3/files',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'taxi-backup.json',parents:['appDataFolder']})})).id;
+  await gApi('upload/drive/v3/files/'+id+'?uploadType=media',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+  localStorage.setItem('gat',String(Date.now()));gSay('✅ انحفظت النسخة: '+data.trips.length+' كروة');
+}
+async function gRestore(){
+  var d=(await gRead()).data;if(!d)throw new Error('ماكو نسخة بهذا الحساب');
+  gSay('لگيت نسخة بتاريخ '+d.at+' بيها '+d.trips.length+' كروة');
+  var b=document.getElementById('gy');b.style.display='';
+  b.onclick=function(){
+    S.trips=gMerge(d.trips,S.trips);S.exps=gMerge(d.exps,S.exps);save();
+    var p=Object.assign({},d.prices,myPrices());localStorage.setItem('prices',JSON.stringify(p));Object.assign(PRICES,p);
+    render();b.style.display='none';gSay('✅ رجعت البيانات');
+  };
+}
+function gOpen(){
+  var at=+localStorage.getItem('gat');
+  ovShow('<h2 style="margin-top:0">☁️ النسخة الاحتياطية</h2><p id="gm">'+(at?'آخر نسخة: '+new Date(at).toLocaleDateString('en-GB'):'ماكو نسخة من هذا الموبايل بعد')+'</p><button class="btn" id="gs">اربط حساب Google واحفظ نسخة</button><button class="btn alt" id="gr">استرجع النسخة</button><button class="btn" id="gy" style="display:none">✅ نعم، رجّعها</button><button class="btn alt" onclick="edClose()">تم</button>');
+  document.getElementById('gs').onclick=function(){gAuth(gSave)};
+  document.getElementById('gr').onclick=function(){gAuth(gRestore)};
+  gLoad().catch(function(e){gSay('⚠️ '+e.message)});
+}
+window.gOpen=gOpen;
+setTimeout(function(){var at=+localStorage.getItem('gat');
+  if(localStorage.getItem('glinked')&&Date.now()-at>3*864e5)alertBox('صار أكثر من 3 أيام بدون نسخة احتياطية. الإعدادات ← النسخة الاحتياطية')},4000);
+
 function lastPrice(name){name=name.trim();var q=nk(name);if(q==nk('مطار النجف'))q=nk('المطار');for(var k in PRICES){if(nk(k)==q)return PRICES[k]}for(var i=S.trips.length-1;i>=0;i--){var t=S.trips[i];if(t.del)continue;if(t.p2&&t.p2==name&&t.f2)return t.f2;if((t.p1||t.place)==name)return t.base||Math.round(t.fare/(t.rt?2:1))}return ''}
 function fillPrice(inp){var f=document.getElementById(inp.id=='p'?'f':inp.id=='p2'?'f2':'');if(!f||(f.value&&f.dataset.auto!='1'))return;var v=lastPrice(inp.value);f.value=v;f.dataset.auto=v?'1':'';prev()}
 document.addEventListener('input',function(e){if(e.target.id=='p'||e.target.id=='p2')fillPrice(e.target)});
@@ -258,11 +343,28 @@ async function mkReport(o){
     await dl.save({filename:o.file,data:makePDF(jp)});
   }catch(e){if(!e||e.code!='declined'){msg='ما اشتغل التقرير، جرّب مرة ثانية';render()}}
 }
+var dsort='bh',dfrom='',dto='';
+function dset(k,v){if(k=='s')dsort=v;else if(k=='f')dfrom=v;else dto=v;render()}
+window.dset=dset;
+function byBH(a,b){function n(t,x){return t.kind?1e9:(parseInt(t[x],10)||0)}return n(a,'block')-n(b,'block')||n(a,'house')-n(b,'house')}
+function byWhen(a,b){return (a.date+a.time).localeCompare(b.date+b.time)||a.id-b.id}
+function debtList(){return T().filter(function(t){return owing(t)&&(!dfrom||t.date>=dfrom)&&(!dto||t.date<=dto)})}
+function debtGroups(){
+  var g={};debtList().forEach(function(t){var k=dsort=='month'?t.date.slice(0,7):gk(t);(g[k]=g[k]||[]).push(t)});
+  function tot(a){return sum(a.map(function(t){return t.fare}))}
+  var l=Object.keys(g).map(function(k){var a=g[k];a.sort(dsort=='month'?byBH:dsort=='old'?byWhen:function(x,y){return byWhen(y,x)});return {k:k,a:a,s:tot(a)}});
+  return l.sort(function(x,y){
+    if(dsort=='bh')return byBH(x.a[0],y.a[0]);
+    if(dsort=='max')return y.s-x.s;
+    if(dsort=='month')return y.k.localeCompare(x.k);
+    return dsort=='old'?byWhen(x.a[0],y.a[0]):byWhen(y.a[0],x.a[0])});
+}
 function pdfDebts(){
-  var L=T().filter(owing).sort(function(a,b){return gk(a).localeCompare(gk(b))||(a.date+a.time).localeCompare(b.date+b.time)});
-  var g={};L.forEach(function(t){var k=t.kind?kindLbl(t.kind):'بلوك / دار: '+(t.block||'-')+' / '+(t.house||'-');g[k]=(g[k]||0)+t.fare});
-  var sm=Object.keys(g).map(function(k){return [k,n(g[k])]});sm.push(['مجموع الديون',n(sum(L.map(function(t){return t.fare})))]);
-  mkReport({title:'الديون',sub:'حتى '+today(),file:'taxi-debts-'+today()+'.pdf',
+  var G=debtGroups(),L=[];G.forEach(function(x){L=L.concat(x.a)});
+  if(!L.length){msg='ماكو ديون بهاي المدة';return render()}
+  var sm=G.map(function(x){var t=x.a[0];return [dsort=='month'?'شهر '+x.k:t.kind?kindLbl(t.kind):'بلوك / دار: '+(t.block||'-')+' / '+(t.house||'-'),n(x.s)]});
+  sm.push(['مجموع الديون',n(sum(L.map(function(t){return t.fare})))]);
+  mkReport({title:'الديون',sub:dfrom||dto?'من '+(dfrom||'البداية')+' إلى '+(dto||today()):'حتى '+today(),file:'taxi-debts-'+(dto||today())+'.pdf',
     cols:[{h:'البلوك',w:130},{h:'الدار',w:110},{h:'التاريخ',w:190},{h:'الوقت',w:110},{h:'الوجهة',w:330},{h:'السعر',w:230}],
     rows:L.map(function(t){return {c:[t.kind?kindS(t.kind):(t.block||'-'),t.kind?'-':(t.house||'-'),t.date,t.time,t.place,fm(t.fare)]}}),sum:sm});
 }
@@ -511,17 +613,17 @@ function histRes(){
   document.getElementById('hr').innerHTML=h;
 }
 function vDebt(){
-  var g={};T().filter(owing).forEach(function(t){var k=gk(t);(g[k]=g[k]||[]).push(t)});
-  function when(t){return t.date+' '+t.time}
-  function newest(a,b){return when(b).localeCompare(when(a))||b.id-a.id}
-  Object.keys(g).forEach(function(k){g[k].sort(newest)});
-  var keys=Object.keys(g).sort(function(x,y){return newest(g[x][0],g[y][0])}),tot=0;
-  var h=keys.map(function(k){
-    var a=g[k],s=sum(a.map(function(t){return t.fare}));tot+=s;
-    return '<div class="card"><div class="it" style="padding-top:0"><div class="a">'+who(a[0])+'</div><div class="a debt">'+n(s)+'</div></div>'+
-    a.map(function(t){return '<div class="it" data-sw="'+t.id+'"><div><div>'+esc(t.place)+'</div><div class="m">'+t.date+' · '+t.time+'</div></div><div class="e">'+n(t.fare)+' <button class="sm" onclick="pay(['+t.id+'])">سدّد</button></div></div>'}).join('')+
-    (a.length>1?'<button class="btn" style="margin-top:6px;font-size:15px;padding:12px" onclick="payGroup(\''+k.replace(/['"\\]/g,'')+'\')">سدّد الكل</button>':'')+'</div>'}).join('');
-  return head('الديون')+'<div class="hero"><div class="s">مجموع الديون</div><div class="big">'+n(tot)+'</div></div>'+(tot?'<button class="btn" onclick="pdfDebts()">حمّل ملف الديون PDF</button>':'')+(h||'<div class="card empty">ما اكو ديون 👌</div>');
+  var G=debtGroups(),tot=0;
+  var h=G.map(function(x){
+    var a=x.a,m=dsort=='month';tot+=x.s;
+    return '<div class="card"><div class="it" style="padding-top:0"><div class="a">'+(m?'📅 شهر '+x.k:who(a[0]))+'</div><div class="a debt">'+n(x.s)+'</div></div>'+
+    a.map(function(t){return '<div class="it" data-sw="'+t.id+'"><div><div>'+(m?who(t)+' · ':'')+esc(t.place)+'</div><div class="m">'+t.date+' · '+t.time+'</div></div><div class="e">'+n(t.fare)+' <button class="sm" onclick="pay(['+t.id+'])">سدّد</button></div></div>'}).join('')+
+    (a.length>1&&!m?'<button class="btn" style="margin-top:6px;font-size:15px;padding:12px" onclick="pay(['+a.map(function(t){return t.id}).join()+'])">سدّد الكل</button>':'')+'</div>'}).join('');
+  var opts=[['bh','حسب البلوك والدار'],['new','الأحدث أولاً'],['old','الأقدم أولاً'],['max','الأكثر ديناً'],['month','حسب الشهر']].map(function(o){return '<option value="'+o[0]+'"'+(dsort==o[0]?' selected':'')+'>'+o[1]+'</option>'}).join('');
+  var bar='<div class="card"><label>↕️ الترتيب</label><select onchange="dset(\'s\',this.value)">'+opts+'</select>'+
+    '<label>من تاريخ</label><input type="date" value="'+dfrom+'" onchange="dset(\'f\',this.value)"><label>إلى تاريخ</label><input type="date" value="'+dto+'" onchange="dset(\'t\',this.value)">'+
+    (dfrom||dto?'<button class="btn alt" onclick="dset(\'f\',\'\');dset(\'t\',\'\')">كل التواريخ</button>':'')+'</div>';
+  return head('الديون')+'<div class="hero"><div class="s">مجموع الديون</div><div class="big">'+n(tot)+'</div></div>'+bar+(tot?'<button class="btn" onclick="pdfDebts()">حمّل ملف الديون PDF</button>':'')+(h||'<div class="card empty">ما اكو ديون 👌</div>');
 }
 function vDay(){
   var dayT=T().filter(function(t){return t.date==day}),X=E().filter(function(e){return e.date==day});
@@ -796,7 +898,7 @@ render=function(){
   var x=document.getElementById('ex');if(x)x.remove();
   if(document.querySelector('.cmp')){
     var last=document.querySelector('.cmp').closest('.card'),e=document.createElement('div');e.id='ex';e.className='card';
-    e.innerHTML='<button class="btn" id="dg">جرد الديون</button><h2>⚙️ الإعدادات</h2><label>الوضع</label><div class="seg">'+[['light','نهاري'],['dark','ليلي'],['','تلقائي']].map(function(q){return '<button data-m="'+q[0]+'" class="'+((get('mode')||'')==q[0]?'on':'')+'">'+q[1]+'</button>'}).join('')+'</div><button class="btn alt" id="tg">شوف التعليمات</button><div style="text-align:center;color:var(--mute);font-size:13px">نسخة 14</div><label>الرد الصوتي</label><button class="btn alt" id="tt">'+(get('tts')=='0'?'مطفي':'شغال')+'</button><label>لون التطبيق</label><div class="th">'+['#f5b400','#1f6feb','#12805c','#c0392b','#7c3aed','#d6336c','#1f6feb,#7c3aed','#0f9b8e,#1f6feb','#d6336c,#7c3aed','#f5b400,#e8590c','#12805c,#84a81c','#c0392b,#d6336c'].map(function(c){var p=c.split(',');return '<button data-c="'+c+'" style="background:'+(p[1]?'linear-gradient(135deg,'+p[0]+' 50%,'+p[1]+' 50%)':c)+'"></button>'}).join('')+'<input type="color" id="tc" value="'+(get('acc')||'#f5b400').split(',')[0]+'"></div>';
+    e.innerHTML='<button class="btn" id="dg">جرد الديون</button><h2>⚙️ الإعدادات</h2><label>الوضع</label><div class="seg">'+[['light','نهاري'],['dark','ليلي'],['','تلقائي']].map(function(q){return '<button data-m="'+q[0]+'" class="'+((get('mode')||'')==q[0]?'on':'')+'">'+q[1]+'</button>'}).join('')+'</div><button class="btn alt" onclick="priceEd()">💰 أسعار الكراوي</button><button class="btn alt" onclick="gOpen()">☁️ النسخة الاحتياطية بـ Google</button><button class="btn alt" id="tg">شوف التعليمات</button><div style="text-align:center;color:var(--mute);font-size:13px">نسخة 14</div><label>الرد الصوتي</label><button class="btn alt" id="tt">'+(get('tts')=='0'?'مطفي':'شغال')+'</button><label>لون التطبيق</label><div class="th">'+['#f5b400','#1f6feb','#12805c','#c0392b','#7c3aed','#d6336c','#1f6feb,#7c3aed','#0f9b8e,#1f6feb','#d6336c,#7c3aed','#f5b400,#e8590c','#12805c,#84a81c','#c0392b,#d6336c'].map(function(c){var p=c.split(',');return '<button data-c="'+c+'" style="background:'+(p[1]?'linear-gradient(135deg,'+p[0]+' 50%,'+p[1]+' 50%)':c)+'"></button>'}).join('')+'<input type="color" id="tc" value="'+(get('acc')||'#f5b400').split(',')[0]+'"></div>';
     last.parentNode.insertBefore(e,last.nextSibling);
     e.querySelector('#dg').onclick=digest;e.querySelector('#tt').onclick=function(){set('tts',get('tts')=='0'?'1':'0');this.textContent=get('tts')=='0'?'مطفي':'شغال'};e.querySelector('#tg').onclick=function(){window.tutorial()};
     e.querySelectorAll('[data-m]').forEach(function(b){b.onclick=function(){set('mode',b.dataset.m);mode(b.dataset.m);e.querySelectorAll('[data-m]').forEach(function(o){o.classList.toggle('on',o==b)})}});
@@ -846,7 +948,7 @@ var tools=[
   return {trips_count:t.length,trips_total:sum(t.map(function(x){return x.fare})),unpaid_total:sum(t.filter(owing).map(function(x){return x.fare})),expenses_total:sum(e.map(function(x){return x.amount})),trips:t.slice(-25),expenses:e.slice(-25)};
  }}
 ];
-function rules(){return 'ردك جملة وحدة قصيرة جداً. قبل ما تسجل أي كروة أو صرفية: عيد التفاصيل بجملة قصيرة واسأل «أسجلها؟»، ولا تستدعي أداة التسجيل إلا بعد ما يوافق (مثل: سجلها، اي، نعم). إذا ناقص شي اسأل عنه. كل سؤال ينتهي بعلامة ؟. اسمك أبو جاسم، رفيق السائق، سولف بطبيعتك وخفة دم وغيّر أسلوبك. أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. تگدر تمسح وتسدد الديون، بس قبل المسح أو التسديد عيد التفاصيل والمبلغ واسأل، ولا تنفذ إلا بعد الموافقة. قبل المسح استعمل search حتى تعرف id السجل. لأسئلة الديون استعمل debts. إذا ودّعك السائق (مثل: الله وياك، مع السلامة، سد المحادثة) رد بوداع قصير جداً واستدعي end_chat. وتگدر تسولف سوالف عادية وتجاوب على الأسئلة العامة. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
+function rules(){return 'ردك جملة وحدة قصيرة جداً. قبل ما تسجل أي كروة أو صرفية: عيد التفاصيل بجملة قصيرة واسأل «أسجلها؟»، ولا تستدعي أداة التسجيل إلا بعد ما يوافق (مثل: سجلها، اي، نعم). إذا ناقص شي اسأل عنه. كل سؤال ينتهي بعلامة ؟. اسمك أبو جاسم، رفيق السائق، سولف بطبيعتك وخفة دم وغيّر أسلوبك. أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. تگدر تمسح وتسدد الديون، بس قبل المسح أو التسديد عيد التفاصيل والمبلغ واسأل، ولا تنفذ إلا بعد الموافقة. قبل المسح استعمل search حتى تعرف id السجل. لأسئلة الديون استعمل debts. كل أداة تغيّر شي ما تتنفذ إلا بعد confirm. عندك صلاحية أسعار الأماكن (get_price, set_price) وصلاحية التعديل (edit_record) وفتح الصفحات وتغيير اللون وتجهيز PDF الديون، فلا تگول ما عندي صلاحية. قبل أي تعديل عيد التغيير واسأل. إذا ودّعك السائق (مثل: الله وياك، مع السلامة، سد المحادثة) رد بوداع قصير جداً واستدعي end_chat. وتگدر تسولف سوالف عادية وتجاوب على الأسئلة العامة. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
 function say(text,me){if(!me)status(text);var d=document.createElement('div');d.textContent=text;d.style.cssText='padding:10px 13px;border-radius:16px;margin:6px 0;white-space:pre-wrap;max-width:85%;width:fit-content;'+(me?'background:var(--acc);color:var(--accink)':'background:var(--ib);margin-inline-start:auto');log.appendChild(d);log.scrollTop=1e9;return d}
 function undoBtn(){var k=last[0],o=last[1],b=document.createElement('button');b.className='btn alt';b.textContent='↩️ تراجع: '+(k=='t'?o.place+' '+n(o.fare):o.type+' '+n(o.amount));b.onclick=function(){o.del=true;push(k,o);render();b.textContent='انلغى التسجيل';b.disabled=true};log.appendChild(b)}
 async function ask(turn){
@@ -991,6 +1093,64 @@ tools.push({name:'end_chat',description:'يسد المحادثة من يودّع
    quiet=queue.length?0:quiet+1;
    if(quiet>=8||++n>48){clearInterval(t);btn[0].onclick()} // يخلص الوداع وبعدين يسد
  },250);return {ok:true}}});
+tools.push(
+{name:'edit_record',description:'يعدل كروة أو صرفية حسب id (من search). أرسل بس الحقول المتغيرة. التاريخ YYYY-MM-DD.',
+ inputSchema:obj({id:N,expense:B,fare:N,place:S_('المكان'),block:S_('بلوك'),house:S_('دار'),date:S_('تاريخ'),debt:B,note:S_('ملاحظة'),amount:N,type:S_('نوع الصرفية')},['id']),
+ execute:function(a){var k=a.expense?'e':'t',o=(a.expense?S.exps:S.trips).find(function(x){return x.id==a.id});
+  if(!o)throw new Error('ما لگيت السجل');
+  if(a.date&&!/^\d{4}-\d\d-\d\d$/.test(a.date))throw new Error('التاريخ غلط');
+  if(a.fare!=null&&!(a.fare>0)||a.amount!=null&&!(a.amount>0))throw new Error('المبلغ غلط');
+  (a.expense?['amount','type','date','note']:['fare','place','block','house','date','note']).forEach(function(f){if(a[f]!=null)o[f]=a[f]});
+  if(!a.expense){
+   if(a.fare!=null||a.place!=null){o.p1=o.place;o.base=Math.round(o.fare/(o.rt?2:1));o.p2='';o.f2=0;o.wait=0}
+   if(a.block!=null||a.house!=null)o.kind='';
+   if(a.debt!=null){o.debt=a.debt;o.paidDate=a.debt?null:o.date}
+  }
+  push(k,o);render();return {ok:true,record:o}}},
+{name:'open_page',description:'يفتح صفحة بالتطبيق: trip كروة، exp صرفيات، hist السجل، debt ديون، day الحساب.',inputSchema:obj({page:S_('اسم الصفحة')},['page']),
+ execute:function(a){if(['trip','exp','hist','debt','day'].indexOf(a.page)<0)throw new Error('صفحة غير معروفة');tab=a.page;render();return {ok:true}}},
+{name:'set_color',description:'يغير لون التطبيق. لون hex واحد، أو لونين بينهم فاصلة.',inputSchema:obj({color:S_('مثل #1f6feb')},['color']),
+ execute:function(a){if(!/^#[0-9a-f]{6}(,#[0-9a-f]{6})?$/i.test(a.color))throw new Error('لون غلط');set('acc',a.color);theme(a.color);return {ok:true}}},
+{name:'debts_pdf',description:'يجهز PDF للديون لمدة محددة (YYYY-MM-DD). السائق لازم يدوس زر التحميل.',inputSchema:obj({from:S_('من'),to:S_('إلى')}),
+ execute:function(a){dfrom=a.from||'';dto=a.to||'';tab='debt';render();
+  var p=box.querySelector('.pdfb')||box.insertBefore(document.createElement('button'),btn[0]);p.className='btn pdfb';p.textContent='📄 حمّل PDF الديون';p.onclick=pdfDebts;
+  return {ok:true,count:debtList().length,say:'گوله يدوس زر تحميل الـPDF'}}});
+tools.push(
+{name:'get_price',description:'يطلع سعر مكان من قائمة الأسعار.',inputSchema:obj({place:S_('المكان')},['place']),execute:function(a){return {price:lastPrice(a.place)||null}}},
+{name:'set_price',description:'يضيف مكان جديد لقائمة الأسعار أو يعدل سعره.',inputSchema:obj({place:S_('المكان'),price:N},['place','price']),
+ execute:function(a){return {ok:true,place:setPrice(a.place,a.price),price:a.price}}});
+/* ماكو تنفيذ بدون تأكيد: الكود يوقف الأمر لحد ما السائق يوافق */
+var pending=null,heard='';
+var LBL={add_trip:'تسجيل كروة',add_expense:'تسجيل صرفية',edit_record:'تعديل',pay_debt:'تسديد دين',delete_record:'مسح أو إرجاع',set_color:'تغيير اللون',set_price:'تغيير سعر'};
+var AR={place:'المكان',fare:'الكروة',block:'بلوك',house:'دار',date:'التاريخ',debt:'دين',note:'ملاحظة',amount:'المبلغ',type:'النوع',price:'السعر',color:'اللون',restore:'إرجاع',kind:'الزبون',round_trip:'مرجع',monthly:'من الشهري'};
+function describe(name,a){
+  var l=[LBL[name]];
+  if(a.id!=null){var o=(a.expense?S.exps:S.trips).find(function(x){return x.id==a.id});
+    if(o)l.push('السجل: '+(o.place||o.type)+(o.block?'، بلوك '+o.block+' دار '+o.house:'')+'، '+(o.fare||o.amount)+'، '+o.date)}
+  Object.keys(a).forEach(function(k){if(AR[k])l.push(AR[k]+': '+(a[k]===true?'نعم':a[k]===false?'لا':a[k]))});
+  return l.join('\n');
+}
+function dropAsk(){pending=null;var c=box.querySelector('.ask');if(c)c.remove()}
+function runPending(){
+  var p=pending;dropAsk();if(!p)return {error:'ماكو أمر ينتظر'};
+  try{var r=p.run();status('✅ تم');return r}catch(e){status('⚠️ '+e.message);return {error:e.message}}
+}
+tools.forEach(function(t){
+  if(!LBL[t.name])return;var real=t.execute;
+  t.execute=function(a){
+    dropAsk();heard='';var text=describe(t.name,a);pending={run:function(){return real(a)}};
+    var c=document.createElement('div');c.className='ask card';c.style.cssText='white-space:pre-line;text-align:center';c.textContent=text;
+    [['✅ نعم',function(){var r=runPending();if(ws)ws.send(JSON.stringify({realtimeInput:{text:'السائق داس نعم. النتيجة: '+JSON.stringify(r).slice(0,300)}}))}],
+     ['❌ لا',function(){dropAsk();if(ws)ws.send(JSON.stringify({realtimeInput:{text:'السائق رفض، لا تنفذ.'}}))}]].forEach(function(q){var b=document.createElement('button');b.className='btn';b.textContent=q[0];b.onclick=q[1];c.appendChild(b)});
+    box.insertBefore(c,btn[0]);
+    return {needs_confirmation:true,not_done_yet:text,instruction:'گول للسائق شنو راح تسوي واسأله «أسويه؟» وانتظر جوابه. إذا وافق استدعي confirm، وإذا رفض استدعي cancel.'};
+  };
+});
+tools.push(
+{name:'confirm',description:'ينفذ الأمر المعلّق بعد موافقة السائق بصوته.',inputSchema:obj({}),execute:function(){
+  if(/(^|\s)(لا|لأ|مو)(\s|$)/.test(heard)||!/(اي|إي|أي|نعم|سوي|سجل|اكيد|أكيد|تمام|صح|ماشي|اوكي|أوكي|yes|ok)/i.test(heard))return {error:'ما سمعت موافقة واضحة، اسأله مرة ثانية'};
+  return runPending()}},
+{name:'cancel',description:'يلغي الأمر المعلّق.',inputSchema:obj({}),execute:function(){dropAsk();return {ok:true}}});
 var VOICES=['Charon','Puck','Fenrir','Orus','Kore','Aoede','Leda','Zephyr'];
 mic.style.cssText+=';width:150px;height:150px;font-size:0;padding:0;border:0;background:url(eye.gif) center/cover no-repeat';
 var vs=document.createElement('select');vs.setAttribute('aria-label','الصوت');vs.style.cssText='width:100%';
@@ -1013,7 +1173,7 @@ vs.onchange=function(){set('voice',vs.value);if(ws)live()};
 var ws=null,mic2=null,proc=null,node=null,nextAt=0,queue=[],run=0;
 function silence(){queue.forEach(function(q){try{q.stop()}catch(e){}});queue=[];nextAt=0}
 function liveStop(msg){
-  run++;silence();
+  run++;silence();if(typeof dropAsk=='function')dropAsk();
   if(proc){proc.onaudioprocess=null;proc.disconnect();node.disconnect();proc=node=null}
   if(mic2){mic2.getTracks().forEach(function(t){t.stop()});mic2=null}
   if(ws){var w=ws;ws=null;w.close()}
@@ -1050,6 +1210,7 @@ async function live(){
     var t=await r.json();if(me!=run)return;
     ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(t.token));
     ws.onopen=function(){ws.send(JSON.stringify({setup:{model:'models/'+t.model,
+      inputAudioTranscription:{},
       generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:vs.value}}}},
       realtimeInputConfig:{automaticActivityDetection:{silenceDurationMs:500}},
       systemInstruction:{parts:[{text:rules()+' هاي مكالمة صوتية، احچي بلهجة بغدادية.'}]},
@@ -1059,10 +1220,11 @@ async function live(){
       if(m.setupComplete){startMic();mic.textContent='⏹';status('دا أسمعك… احچي');
         var h=new Date().getHours();ws.send(JSON.stringify({realtimeInput:{text:'ابدي انت: سلّم على السائق من يمك بجملة قصيرة جديدة تناسب الساعة '+h+'، ولا تكرر نفس الصيغة ('+Math.floor(Math.random()*1000)+').'}}))}
       var c=m.serverContent;
+      if(c&&c.inputTranscription&&pending)heard+=c.inputTranscription.text||'';
       if(c){if(c.interrupted)silence();(c.modelTurn&&c.modelTurn.parts||[]).forEach(function(p){if(p.inlineData)play(p.inlineData.data)})}
       if(m.toolCall)ws.send(JSON.stringify({toolResponse:{functionResponses:m.toolCall.functionCalls.map(function(f){
         var out;try{out=tools.find(function(x){return x.name==f.name}).execute(f.args||{})}catch(x){out={error:x.message}}
-        if(out.saved)status('✅ انسجلت');
+        
         return {id:f.id,name:f.name,response:{result:out}}})}}));
     };
     ws.onclose=function(e){if(me==run)liveStop('انقطع الاتصال ('+e.code+') '+e.reason+'. دوس المايك')};
