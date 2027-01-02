@@ -842,7 +842,7 @@ var tools=[
   return {trips_count:t.length,trips_total:sum(t.map(function(x){return x.fare})),unpaid_total:sum(t.filter(owing).map(function(x){return x.fare})),expenses_total:sum(e.map(function(x){return x.amount})),trips:t.slice(-25),expenses:e.slice(-25)};
  }}
 ];
-function rules(){return 'ردك جملة وحدة قصيرة جداً. قبل ما تسجل أي كروة أو صرفية: عيد التفاصيل بجملة قصيرة واسأل «أسجلها؟»، ولا تستدعي أداة التسجيل إلا بعد ما يوافق (مثل: سجلها، اي، نعم). إذا ناقص شي اسأل عنه. كل سؤال ينتهي بعلامة ؟. أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. ما تگدر تحذف أو تسدد ديون. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
+function rules(){return 'ردك جملة وحدة قصيرة جداً. قبل ما تسجل أي كروة أو صرفية: عيد التفاصيل بجملة قصيرة واسأل «أسجلها؟»، ولا تستدعي أداة التسجيل إلا بعد ما يوافق (مثل: سجلها، اي، نعم). إذا ناقص شي اسأل عنه. كل سؤال ينتهي بعلامة ؟. أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. تگدر تمسح وتسدد الديون، بس قبل المسح أو التسديد عيد التفاصيل والمبلغ واسأل، ولا تنفذ إلا بعد الموافقة. قبل المسح استعمل search حتى تعرف id السجل. لأسئلة الديون استعمل debts. وتگدر تسولف سوالف عادية وتجاوب على الأسئلة العامة. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
 function say(text,me){if(!me)status(text);var d=document.createElement('div');d.textContent=text;d.style.cssText='padding:10px 13px;border-radius:16px;margin:6px 0;white-space:pre-wrap;max-width:85%;width:fit-content;'+(me?'background:var(--acc);color:var(--accink)':'background:var(--ib);margin-inline-start:auto');log.appendChild(d);log.scrollTop=1e9;return d}
 function undoBtn(){var k=last[0],o=last[1],b=document.createElement('button');b.className='btn alt';b.textContent='↩️ تراجع: '+(k=='t'?o.place+' '+n(o.fare):o.type+' '+n(o.amount));b.onclick=function(){o.del=true;push(k,o);render();b.textContent='انلغى التسجيل';b.disabled=true};log.appendChild(b)}
 async function ask(turn){
@@ -951,7 +951,7 @@ var mic=btn[1];
   var close=btn[0],head=close.parentNode,row=mic.parentNode;
   st=document.createElement('div');st.style.cssText='font-size:19px;text-align:center;line-height:1.7;max-height:35vh;overflow:auto';
   mic.style.cssText+=';width:96px;height:96px;border-radius:50%;font-size:40px;margin:0;flex:none';
-  close.textContent='إلغاء · v9';close.style.cssText+=';width:100%;margin:0';
+  close.textContent='إلغاء · v11';close.style.cssText+=';width:100%;margin:0';
   box.appendChild(mic);box.appendChild(st);box.appendChild(close);
   head.style.display=log.style.display=row.style.display='none';
 })();
@@ -970,6 +970,23 @@ function start(){silent=0;greet()}
 window.openAI=start;mb.onclick=start;mb.setAttribute('aria-label','المساعد الصوتي');
 var prev=render;render=function(){prev.apply(this,arguments);mb.style.display=''};render();
 /* ---- Gemini Live: مكالمة مباشرة ---- */
+tools.push(
+{name:'debts',description:'الديون غير المسددة مجموعة حسب الزبون (بلوك ودار).',inputSchema:obj({}),
+ execute:function(){var g={},tot=0;T().filter(owing).forEach(function(t){var k=who(t);g[k]=(g[k]||0)+t.fare;tot+=t.fare});return {by_customer:g,total:tot}}},
+{name:'pay_debt',description:'يسدد كل ديون زبون حسب البلوك والدار.',inputSchema:obj({block:S_('بلوك'),house:S_('دار')},['block','house']),
+ execute:function(a){var l=T().filter(function(t){return owing(t)&&t.block==a.block&&t.house==a.house});
+  if(!l.length)throw new Error('ماكو دين على هذا الزبون');
+  l.forEach(function(t){t.paidDate=today();push('t',t)});render();return {ok:true,count:l.length,total:sum(l.map(function(t){return t.fare}))}}},
+{name:'delete_record',description:'يمسح كروة أو صرفية حسب id، أو يرجعها إذا restore.',inputSchema:obj({id:N,expense:B,restore:B},['id']),
+ execute:function(a){var k=a.expense?'e':'t',o=(a.expense?S.exps:S.trips).find(function(x){return x.id==a.id});
+  if(!o)throw new Error('ما لگيت السجل');
+  o.del=!a.restore;push(k,o);render();return {ok:true,record:o}}});
+var VOICES=['Charon','Puck','Fenrir','Orus','Kore','Aoede','Leda','Zephyr'];
+mic.style.cssText+=';width:150px;height:150px;font-size:0;padding:0;border:0;background:url(eye.gif) center/cover no-repeat';
+var vs=document.createElement('select');vs.setAttribute('aria-label','الصوت');vs.style.cssText='width:100%';
+vs.innerHTML=VOICES.map(function(v){return '<option value="'+v+'">🔊 '+v+'</option>'}).join('');
+vs.value=get('voice')||'Charon';box.insertBefore(vs,btn[0]);
+vs.onchange=function(){set('voice',vs.value);if(ws)live()};
 var ws=null,mic2=null,proc=null,node=null,nextAt=0,queue=[],run=0;
 function silence(){queue.forEach(function(q){try{q.stop()}catch(e){}});queue=[];nextAt=0}
 function liveStop(msg){
@@ -1010,7 +1027,8 @@ async function live(){
     var t=await r.json();if(me!=run)return;
     ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(t.token));
     ws.onopen=function(){ws.send(JSON.stringify({setup:{model:'models/'+t.model,
-      generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Charon'}}}},
+      generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:vs.value}}}},
+      realtimeInputConfig:{automaticActivityDetection:{silenceDurationMs:500}},
       systemInstruction:{parts:[{text:rules()+' هاي مكالمة صوتية، احچي بلهجة بغدادية.'}]},
       tools:[{functionDeclarations:tools.map(function(x){return {name:x.name,description:x.description,parameters:x.inputSchema}})}]}}))};
     ws.onmessage=async function(e){
