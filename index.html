@@ -842,7 +842,7 @@ var tools=[
   return {trips_count:t.length,trips_total:sum(t.map(function(x){return x.fare})),unpaid_total:sum(t.filter(owing).map(function(x){return x.fare})),expenses_total:sum(e.map(function(x){return x.amount})),trips:t.slice(-25),expenses:e.slice(-25)};
  }}
 ];
-function rules(){return 'ردك جملة وحدة قصيرة جداً. قبل ما تسجل أي كروة أو صرفية: عيد التفاصيل بجملة قصيرة واسأل «أسجلها؟»، ولا تستدعي أداة التسجيل إلا بعد ما يوافق (مثل: سجلها، اي، نعم). إذا ناقص شي اسأل عنه. كل سؤال ينتهي بعلامة ؟. أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. تگدر تمسح وتسدد الديون، بس قبل المسح أو التسديد عيد التفاصيل والمبلغ واسأل، ولا تنفذ إلا بعد الموافقة. قبل المسح استعمل search حتى تعرف id السجل. لأسئلة الديون استعمل debts. وتگدر تسولف سوالف عادية وتجاوب على الأسئلة العامة. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
+function rules(){return 'ردك جملة وحدة قصيرة جداً. قبل ما تسجل أي كروة أو صرفية: عيد التفاصيل بجملة قصيرة واسأل «أسجلها؟»، ولا تستدعي أداة التسجيل إلا بعد ما يوافق (مثل: سجلها، اي، نعم). إذا ناقص شي اسأل عنه. كل سؤال ينتهي بعلامة ؟. اسمك أبو جاسم، رفيق السائق، سولف بطبيعتك وخفة دم وغيّر أسلوبك. أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. تگدر تمسح وتسدد الديون، بس قبل المسح أو التسديد عيد التفاصيل والمبلغ واسأل، ولا تنفذ إلا بعد الموافقة. قبل المسح استعمل search حتى تعرف id السجل. لأسئلة الديون استعمل debts. وتگدر تسولف سوالف عادية وتجاوب على الأسئلة العامة. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
 function say(text,me){if(!me)status(text);var d=document.createElement('div');d.textContent=text;d.style.cssText='padding:10px 13px;border-radius:16px;margin:6px 0;white-space:pre-wrap;max-width:85%;width:fit-content;'+(me?'background:var(--acc);color:var(--accink)':'background:var(--ib);margin-inline-start:auto');log.appendChild(d);log.scrollTop=1e9;return d}
 function undoBtn(){var k=last[0],o=last[1],b=document.createElement('button');b.className='btn alt';b.textContent='↩️ تراجع: '+(k=='t'?o.place+' '+n(o.fare):o.type+' '+n(o.amount));b.onclick=function(){o.del=true;push(k,o);render();b.textContent='انلغى التسجيل';b.disabled=true};log.appendChild(b)}
 async function ask(turn){
@@ -951,7 +951,7 @@ var mic=btn[1];
   var close=btn[0],head=close.parentNode,row=mic.parentNode;
   st=document.createElement('div');st.style.cssText='font-size:19px;text-align:center;line-height:1.7;max-height:35vh;overflow:auto';
   mic.style.cssText+=';width:96px;height:96px;border-radius:50%;font-size:40px;margin:0;flex:none';
-  close.textContent='إلغاء · v11';close.style.cssText+=';width:100%;margin:0';
+  close.textContent='إلغاء · v12';close.style.cssText+=';width:100%;margin:0';
   box.appendChild(mic);box.appendChild(st);box.appendChild(close);
   head.style.display=log.style.display=row.style.display='none';
 })();
@@ -985,7 +985,20 @@ var VOICES=['Charon','Puck','Fenrir','Orus','Kore','Aoede','Leda','Zephyr'];
 mic.style.cssText+=';width:150px;height:150px;font-size:0;padding:0;border:0;background:url(eye.gif) center/cover no-repeat';
 var vs=document.createElement('select');vs.setAttribute('aria-label','الصوت');vs.style.cssText='width:100%';
 vs.innerHTML=VOICES.map(function(v){return '<option value="'+v+'">🔊 '+v+'</option>'}).join('');
-vs.value=get('voice')||'Charon';box.insertBefore(vs,btn[0]);
+vs.value=get('voice')||'Charon';
+var vw=document.createElement('div');vw.style.cssText='position:absolute;top:12px;left:12px;width:44px;height:44px;border-radius:50%;background:var(--ib);display:flex;align-items:center;justify-content:center;font-size:22px';
+vw.textContent='👤';vs.style.cssText='position:absolute;inset:0;width:100%;height:100%;opacity:0';vw.appendChild(vs);box.appendChild(vw);
+/* تنبيه التحديث: مرة وحدة */
+if(!get('news_aj')){
+  var nw=document.createElement('div');nw.style.cssText='position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.65)';
+  var at=mb.getBoundingClientRect(),cd=document.createElement('div');
+  cd.style.cssText='position:absolute;left:16px;right:16px;bottom:'+(innerHeight-at.top+12)+'px;background:var(--bg);border-radius:20px;padding:18px;text-align:center;line-height:1.8';
+  cd.innerHTML='<b style="font-size:20px">🎉 وصل التحديث الجديد</b><p>هسه تگدر تسجل كروتك ومصاريفك عن طريق <b>أبو جاسم</b>، مساعدك الصوتي.<br>دوس على دكمة المايك 🎤 اللي جوّا واحچي وياه.</p><button class="btn">فهمت</button><div style="font-size:34px;text-align:'+(at.left+at.width/2<innerWidth/2?'left':'right')+'">👇</div>';
+  nw.appendChild(cd);document.body.appendChild(nw);
+  var oz=mb.style.zIndex;mb.style.zIndex=100;
+  var seen=function(){set('news_aj','1');nw.remove();mb.style.zIndex=oz;mb.removeEventListener('click',seen)};
+  cd.querySelector('button').onclick=seen;mb.addEventListener('click',seen);
+}
 vs.onchange=function(){set('voice',vs.value);if(ws)live()};
 var ws=null,mic2=null,proc=null,node=null,nextAt=0,queue=[],run=0;
 function silence(){queue.forEach(function(q){try{q.stop()}catch(e){}});queue=[];nextAt=0}
@@ -1034,7 +1047,7 @@ async function live(){
     ws.onmessage=async function(e){
       var m=JSON.parse(typeof e.data=='string'?e.data:await e.data.text());if(me!=run)return;
       if(m.setupComplete){startMic();mic.textContent='⏹';status('دا أسمعك… احچي');
-        var h=new Date().getHours();ws.send(JSON.stringify({realtimeInput:{text:'سلّم عليّ بجملة وحدة: '+(h>=4&&h<12?'صباح':'مساء')+' الخير، وين كروتك، شسجلك اليوم؟'}}))}
+        var h=new Date().getHours();ws.send(JSON.stringify({realtimeInput:{text:'ابدي انت: سلّم على السائق من يمك بجملة قصيرة جديدة تناسب الساعة '+h+'، ولا تكرر نفس الصيغة ('+Math.floor(Math.random()*1000)+').'}}))}
       var c=m.serverContent;
       if(c){if(c.interrupted)silence();(c.modelTurn&&c.modelTurn.parts||[]).forEach(function(p){if(p.inlineData)play(p.inlineData.data)})}
       if(m.toolCall)ws.send(JSON.stringify({toolResponse:{functionResponses:m.toolCall.functionCalls.map(function(f){
