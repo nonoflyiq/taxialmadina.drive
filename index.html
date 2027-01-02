@@ -842,7 +842,7 @@ var tools=[
   return {trips_count:t.length,trips_total:sum(t.map(function(x){return x.fare})),unpaid_total:sum(t.filter(owing).map(function(x){return x.fare})),expenses_total:sum(e.map(function(x){return x.amount})),trips:t.slice(-25),expenses:e.slice(-25)};
  }}
 ];
-function rules(){return 'قبل ما تسجل أي كروة أو صرفية: عيد التفاصيل بجملة قصيرة واسأل «أسجلها؟»، ولا تستدعي أداة التسجيل إلا بعد ما يوافق (مثل: سجلها، اي، نعم). إذا ناقص شي اسأل عنه. كل سؤال ينتهي بعلامة ؟. أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. ما تگدر تحذف أو تسدد ديون. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
+function rules(){return 'ردك جملة وحدة قصيرة جداً. قبل ما تسجل أي كروة أو صرفية: عيد التفاصيل بجملة قصيرة واسأل «أسجلها؟»، ولا تستدعي أداة التسجيل إلا بعد ما يوافق (مثل: سجلها، اي، نعم). إذا ناقص شي اسأل عنه. كل سؤال ينتهي بعلامة ؟. أنت مساعد سائق تكسي داخل تطبيق «دفتر التكسي». احچي عراقي وباختصار وبدون تنسيق markdown. اليوم '+today()+'. المبالغ بالدينار العراقي (إذا گال «خمسة» يقصد 5000). سجل بس من يطلب منك، وإذا أكو معلومة ناقصة اسأله ولا تخمن. للأسئلة استعمل search ولا تجمع من راسك. ما تگدر تحذف أو تسدد ديون. أسعار الأماكن المعروفة: '+JSON.stringify(PRICES)}
 function say(text,me){if(!me)status(text);var d=document.createElement('div');d.textContent=text;d.style.cssText='padding:10px 13px;border-radius:16px;margin:6px 0;white-space:pre-wrap;max-width:85%;width:fit-content;'+(me?'background:var(--acc);color:var(--accink)':'background:var(--ib);margin-inline-start:auto');log.appendChild(d);log.scrollTop=1e9;return d}
 function undoBtn(){var k=last[0],o=last[1],b=document.createElement('button');b.className='btn alt';b.textContent='↩️ تراجع: '+(k=='t'?o.place+' '+n(o.fare):o.type+' '+n(o.amount));b.onclick=function(){o.del=true;push(k,o);render();b.textContent='انلغى التسجيل';b.disabled=true};log.appendChild(b)}
 async function ask(turn){
@@ -870,16 +870,20 @@ async function tryFetch(u,o){
     await new Promise(function(ok){setTimeout(ok,2000*(i+1))});
   }
 }
-var silent=0;
+var silent=0,voices={};
 function hush(){turnId++;if(playing){playing.onended=null;try{playing.stop()}catch(e){}playing=null}}
 function session(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
 async function speak(text,then){
   if(get('tts')=='0'){say('🔇 صوت المساعد مطفي، شغله من الإعدادات');return then()}
   hush();var me=turnId;
   try{
+    var j=voices[text];
+    if(!j){
     var r=await tryFetch('/api/tts',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:JSON.stringify({text:text})});
     if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,300));
-    var j=await r.json(),bin=atob(j.data),u=new Uint8Array(bin.length),buf;
+    j=await r.json();if(/وين كروتك/.test(text))voices[text]=j;
+    }
+    var bin=atob(j.data),u=new Uint8Array(bin.length),buf;
     for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
     if(bin.slice(0,4)=='RIFF')buf=await ac.decodeAudioData(u.buffer);
     else{var v=new DataView(u.buffer),len=u.length>>1;buf=ac.createBuffer(1,len,24000);var d=buf.getChannelData(0);for(var k=0;k<len;k++)d[k]=v.getInt16(k*2,true)/32768}
@@ -922,7 +926,7 @@ async function talk(){
     var timer=setInterval(function(){
       an.getByteTimeDomainData(buf);var m=0;for(var i=0;i<buf.length;i++)m=Math.max(m,Math.abs(buf[i]-128));
       var now=Date.now();if(m>10){spoke=true;quiet=now}
-      if(now-start>20000||(spoke&&now-quiet>1800)||(!spoke&&now-start>7000))rec&&rec.stop();
+      if(now-start>20000||(spoke&&now-quiet>1000)||(!spoke&&now-start>7000))rec&&rec.stop();
     },100);
     rec.ondataavailable=function(e){chunks.push(e.data)};
     rec.onstop=async function(){
@@ -947,7 +951,7 @@ var mic=btn[1];
   var close=btn[0],head=close.parentNode,row=mic.parentNode;
   st=document.createElement('div');st.style.cssText='font-size:19px;text-align:center;line-height:1.7;max-height:35vh;overflow:auto';
   mic.style.cssText+=';width:96px;height:96px;border-radius:50%;font-size:40px;margin:0;flex:none';
-  close.textContent='إلغاء · v7';close.style.cssText+=';width:100%;margin:0';
+  close.textContent='إلغاء · v8';close.style.cssText+=';width:100%;margin:0';
   box.appendChild(mic);box.appendChild(st);box.appendChild(close);
   head.style.display=log.style.display=row.style.display='none';
 })();
