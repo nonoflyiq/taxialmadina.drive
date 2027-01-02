@@ -951,7 +951,7 @@ var mic=btn[1];
   var close=btn[0],head=close.parentNode,row=mic.parentNode;
   st=document.createElement('div');st.style.cssText='font-size:19px;text-align:center;line-height:1.7;max-height:35vh;overflow:auto';
   mic.style.cssText+=';width:96px;height:96px;border-radius:50%;font-size:40px;margin:0;flex:none';
-  close.textContent='إلغاء · v12';close.style.cssText+=';width:100%;margin:0';
+  close.textContent='إلغاء · v14';close.style.cssText+=';width:100%;margin:0';
   box.appendChild(mic);box.appendChild(st);box.appendChild(close);
   head.style.display=log.style.display=row.style.display='none';
 })();
@@ -1132,6 +1132,15 @@ function yes(){var c=document.getElementById('ts'),b=document.createElement('but
 function end(){box('عاشت ايدك 👌',p('انحذفت الكروة التجريبية، وما انحسبت بحسابك.<br>الديون تلكاها بصفحة <b>ديون</b>، وخذ نسخة احتياطية من <b>الحساب</b>.'),null);var c=document.getElementById('ts');c.textContent='ابدأ';c.className='btn'}
 window.tutorial=s1;if(!seen)s1();
 })();
+</script>
+<script>
+/* عدّاد أجهزة الـAPK: رقم عشوائي، بدون أي معلومات شخصية */
+(function(){try{
+  if(!/Android/i.test(navigator.userAgent)||!(matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches||document.referrer.indexOf('android-app://')==0))return;
+  var did=localStorage.getItem('did');if(!did){did=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);localStorage.setItem('did',did)}
+  function ping(){if(!document.hidden)fetch('/api/count',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:did})}).catch(function(){})}
+  ping();setInterval(ping,60000);document.addEventListener('visibilitychange',ping);
+}catch(e){}})();
 </script>
 </body>
 </html>
