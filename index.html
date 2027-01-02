@@ -848,8 +848,7 @@ function undoBtn(){var k=last[0],o=last[1],b=document.createElement('button');b.
 async function ask(turn){
   for(var i=0;i<5;i++){
     var body=JSON.stringify({systemInstruction:{parts:[{text:rules()}]},contents:[].concat.apply([],hist.concat([turn])),tools:[{functionDeclarations:tools.map(function(t){return {name:t.name,description:t.description,parameters:t.inputSchema}})}]});
-    var r=await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:body});
-    if(r.status==401){set('ai_pin',(prompt('اكتب رمز المساعد:')||'').trim());r=await fetch('/api/ai',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:body})}
+    var r=await tryFetch('/api/ai',{method:'POST',headers:{'content-type':'application/json'},body:body});
     if(r.status==429)throw new Error('خلص الحد المجاني هسه، جرب بعد شوية');
     if(!r.ok)throw new Error('صار خطأ بالمساعد ('+r.status+')');
     var j=await r.json(),c=j.candidates&&j.candidates[0]&&j.candidates[0].content;
@@ -864,13 +863,21 @@ async function ask(turn){
   return 'ما گدرت أكمل الطلب';
 }
 var playing=null,turnId=0;
+// يعيد المحاولة إذا السيرفر مشغول أو النت قطع
+async function tryFetch(u,o){
+  for(var i=0;;i++){
+    try{var r=await fetch(u,o);if(i>=3||(r.status!=429&&r.status<500))return r}catch(e){if(i>=3)throw e}
+    await new Promise(function(ok){setTimeout(ok,2000*(i+1))});
+  }
+}
+var silent=0;
 function hush(){turnId++;if(playing){playing.onended=null;try{playing.stop()}catch(e){}playing=null}}
 function session(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
 async function speak(text,then){
   if(get('tts')=='0'){say('🔇 صوت المساعد مطفي، شغله من الإعدادات');return then()}
   hush();var me=turnId;
   try{
-    var r=await fetch('/api/tts',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:JSON.stringify({text:text})});
+    var r=await tryFetch('/api/tts',{method:'POST',headers:{'content-type':'application/json','x-pin':get('ai_pin')||''},body:JSON.stringify({text:text})});
     if(!r.ok)throw new Error(r.status+' '+(await r.text()).slice(0,300));
     var j=await r.json(),bin=atob(j.data),u=new Uint8Array(bin.length),buf;
     for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
@@ -888,7 +895,7 @@ async function send(part,label){
   try{
     var a=await ask(turn);
     hist.push(turn);hist=hist.slice(-4);w.textContent=a;status(a);log.appendChild(w);log.scrollTop=1e9;busy=false;
-    speak(a,function(){if(box.style.display!='none'&&/[؟?]\s*$/.test(a))talk()});
+    silent=0;speak(a,function(){if(box.style.display!='none')talk()});
   }catch(x){w.textContent=x.message||'صار خطأ';status(w.textContent);busy=false}
 }
 function sendText(){var q=inp.value.trim();if(!q||busy)return;inp.value='';ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();send({text:q},q)}
@@ -921,7 +928,7 @@ async function talk(){
     rec.onstop=async function(){
       clearInterval(timer);stream.getTracks().forEach(function(t){t.stop()});src.disconnect();rec=null;mic.textContent='🎤';if(spoke)status('لحظة…');
       if(box.style.display=='none')return;
-      if(!spoke&&Date.now()-start>=7000)return say('ما سمعتك، دوس المايك وعيد');
+      if(!spoke&&Date.now()-start>=7000){if(++silent<3)return talk();return say('ما سمعتك، دوس المايك وعيد')}
       try{send({inlineData:{mimeType:'audio/wav',data:await toWav(new Blob(chunks))}},'🎤 رسالة صوتية')}catch(e){say('ما گدرت أقرا التسجيل، عيد')}
     };
     rec.start();mic.textContent='⏹';status('دا أسمعك… احچي');
@@ -940,7 +947,7 @@ var mic=btn[1];
   var close=btn[0],head=close.parentNode,row=mic.parentNode;
   st=document.createElement('div');st.style.cssText='font-size:19px;text-align:center;line-height:1.7;max-height:35vh;overflow:auto';
   mic.style.cssText+=';width:96px;height:96px;border-radius:50%;font-size:40px;margin:0;flex:none';
-  close.textContent='إلغاء · v6';close.style.cssText+=';width:100%;margin:0';
+  close.textContent='إلغاء · v7';close.style.cssText+=';width:100%;margin:0';
   box.appendChild(mic);box.appendChild(st);box.appendChild(close);
   head.style.display=log.style.display=row.style.display='none';
 })();
@@ -955,7 +962,8 @@ function greet(){
   say(g);
   speak(g,function(){if(box.style.display!='none')talk()});
 }
-window.openAI=greet;mb.onclick=greet;mb.setAttribute('aria-label','المساعد الصوتي');
+function start(){silent=0;greet()}
+window.openAI=start;mb.onclick=start;mb.setAttribute('aria-label','المساعد الصوتي');
 var prev=render;render=function(){prev.apply(this,arguments);mb.style.display=''};render();
 })();
 })();
